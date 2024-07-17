@@ -13,23 +13,24 @@
 // 
 // Main access pointer to SMI peripheral
 //
-extern volatile uint32_t 		*virt_gpio_regs;
-volatile uint32_t 				*virt_clk_regs;
-volatile uint32_t 				*virt_smi_regs;
-static volatile SMI_CS_REG_T  	*smi_cs;
-static volatile SMI_L_REG_T   	*smi_l;
-static volatile SMI_A_REG_T   	*smi_a;
-static volatile SMI_D_REG_T   	*smi_d;
-static volatile SMI_DC_REG_T 	*smi_dc;
-static volatile SMI_DSR_REG_T 	*smi_dsr[4];
-static volatile SMI_DSW_REG_T 	*smi_dsw[4];
-static volatile SMI_DCS_REG_T 	*smi_dcs;
-static volatile SMI_DA_REG_T 	*smi_da;
-static volatile SMI_DD_REG_T 	*smi_dd;
+extern volatile DMAMemHandle_t* readBuff;
+extern volatile DMAMemHandle_t* writeBuff;
+extern volatile uint32_t*		virt_gpio_regs;
+extern uint32_t periph_addr;
+volatile uint32_t*				virt_clk_regs;
+volatile uint32_t*				virt_smi_regs;
+static volatile SMI_CS_REG_T*	smi_cs;
+static volatile SMI_L_REG_T*	smi_l;
+static volatile SMI_A_REG_T*	smi_a;
+static volatile SMI_D_REG_T*	smi_d;
+static volatile SMI_DC_REG_T*	smi_dc;
+static volatile SMI_DSR_REG_T*	smi_dsr[4];
+static volatile SMI_DSW_REG_T*	smi_dsw[4];
+static volatile SMI_DCS_REG_T*	smi_dcs;
+static volatile SMI_DA_REG_T*	smi_da;
+static volatile SMI_DD_REG_T*	smi_dd;
 
 uint8_t init_smi_clk(void){
-	volatile uint32_t periph_addr = bcm_host_get_peripheral_address();
-	
 	printf("addr smi = %x\r\n",periph_addr + SMI_BASE);
 	virt_smi_regs = (uint32_t*) map_segment((void *) periph_addr + SMI_BASE, PAGE_SIZE);
 	if(!virt_smi_regs){
@@ -41,14 +42,10 @@ uint8_t init_smi_clk(void){
 	smi_l = (SMI_L_REG_T*) &virt_smi_regs[1];
 	smi_a = (SMI_A_REG_T*) &virt_smi_regs[2];
 	smi_d = (SMI_D_REG_T*) &virt_smi_regs[3];
-	smi_dsr[0] = (SMI_DSR_REG_T*) &virt_smi_regs[4];
-	smi_dsw[0] = (SMI_DSW_REG_T*) &virt_smi_regs[5];
-	smi_dsr[1] = (SMI_DSR_REG_T*) &virt_smi_regs[6];
-	smi_dsw[1] = (SMI_DSW_REG_T*) &virt_smi_regs[7];
-	smi_dsr[2] = (SMI_DSR_REG_T*) &virt_smi_regs[8];
-	smi_dsw[2] = (SMI_DSW_REG_T*) &virt_smi_regs[9];
-	smi_dsr[3] = (SMI_DSR_REG_T*) &virt_smi_regs[10];
-	smi_dsw[3] = (SMI_DSW_REG_T*) &virt_smi_regs[11];
+	for(uint8_t i=0; i<4; i++){
+		smi_dsr[i] = (SMI_DSR_REG_T*) &virt_smi_regs[(2*i)+4];
+		smi_dsw[i] = (SMI_DSW_REG_T*) &virt_smi_regs[(2*i)+5];
+	}
 	smi_dc = (SMI_DC_REG_T*) &virt_smi_regs[12];
 	smi_dcs = (SMI_DCS_REG_T*) &virt_smi_regs[13];
 	smi_da = (SMI_DA_REG_T*) &virt_smi_regs[14];
@@ -72,7 +69,7 @@ uint8_t init_smi_clk(void){
 // return 0 on failure 
 //
 uint8_t setup_smi(void){
-	volatile unsigned int *smi_clk;
+	volatile unsigned int* smi_clk;
 	
 	if(!(virt_smi_regs && virt_clk_regs)){
 		if(!init_smi_clk()){
@@ -101,26 +98,18 @@ uint8_t setup_smi(void){
 	smi_clk[0] = 0x5A << 24 | 1<<4 | 6;		// psswd | enable | clk src
 	
 	for(uint8_t i=0;i<4;i++){
+		set_smi_timing(i, 0, 9, 21, 45, 1);
 		smi_dsr[i]->rwidth = 1;
-		smi_dsr[i]->rsetup = 9;
 		smi_dsr[i]->mode68 = 0;
-		smi_dsr[i]->rhold = 45;
 		smi_dsr[i]->rpaceall = 1;
-		smi_dsr[i]->rpace = 1;
-		smi_dsr[i]->rstrobe = 21;
+		smi_dsr[i]->rdreq = 0;
 
+		set_smi_timing(i, 1, 9, 21, 45, 1);
 		smi_dsw[i]->wwidth = 1;
-		smi_dsw[i]->wsetup = 9;
 		smi_dsw[i]->wformat = 0;
-		smi_dsw[i]->whold = 45;
 		smi_dsw[i]->wpaceall = 1;
-		smi_dsw[i]->wpace = 1;
-		smi_dsw[i]->wstrobe = 21;
+		smi_dsw[i]->wdreq = 0;
 	}
-
-	// Set channel 1 (index 2,3) for DMA mode
-	smi_dsr[1]->rdreq = 1;
-	smi_dsw[1]->wdreq = 1;
 
 	// Using SMI D16/D17 as DREQ/DACK pins
 	smi_dc->dmap = 1;
@@ -143,6 +132,7 @@ uint8_t set_smi_timing(uint8_t channel, uint8_t read, uint8_t setup, uint8_t str
 		smi_dsw[channel]->whold = hold;
 		smi_dsw[channel]->wpace = pace;
 	}
+	return 1;
 }
 
 //
@@ -178,7 +168,7 @@ uint8_t smi_direct_read(uint8_t timing, uint32_t* data, uint32_t address, uint32
 	if(smi_dcs->done) smi_dcs->done = 1;
 	
 	// Start read transfer 
-	smi_da->dev = timing& 0b11;
+	smi_da->dev = timing & 0b11;
 	smi_da->addr = address;
 	smi_dcs->write = 0;
 	smi_dcs->enable = 1;
@@ -249,6 +239,24 @@ uint8_t smi_block_write(uint8_t timing, uint32_t words, uint16_t *data, uint8_t 
 	return 1;
 }
 
+uint8_t smi_dma_write(uint8_t timing, uint32_t words, uint16_t *data, uint8_t address, uint8_t loop, uint8_t treshold){
+	smi_cs->clear = 1;
+	smi_cs->enable = 1;
+	smi_cs->write = 1;
+	smi_l->len = words;
+	smi_a->dev = timing & 0b11;
+	smi_a->addr = address;
+	
+	smi_dc->dmaen = 1;
+	smi_dc->reqw = treshold;
+	smi_dsw[timing]->wdreq = 0;
+	
+	memcpy(writeBuff->virtual_addr, data, words*2);
+	dma_setup_cb(writeBuff->bus_addr, (uint32_t *) (BUS_BASE + SMI_BASE + SMI_DATA_REG), words, 0, 1, 1);
+	start_dma(1);
+	smi_cs->start = 1;
+	return 1;
+}
 
 //
 // Perform block read
@@ -270,7 +278,7 @@ uint8_t smi_block_read(uint8_t timing, uint32_t words, uint16_t *data, uint8_t a
 	smi_l->len = words;
 		
 	// Start transfer
-	smi_cs->enable = 14;
+	smi_cs->enable = 1;
 	smi_cs->start = 1;
 	
 	while(words){ 
@@ -292,105 +300,91 @@ uint8_t smi_block_read(uint8_t timing, uint32_t words, uint16_t *data, uint8_t a
 	return 1;
 }
 
-/*
-// *****************************************
-// Simple DMA Setup Routine
-// *****************************************
-
-
-void common_dma_setup  ( const uint32_t channel,                         // dma channel 0 to 15
-                        const uint32_t source_addr,                     // 30 bit source address
-                        const uint32_t dest_addr,                       // 30 bit destination address
-                        const uint32_t src_stride,                      // 2d source stride
-                        const uint32_t dst_stride,                      // 2d destination stride
-                        const uint32_t transfer_length,                 // length in bytes
-                        const uint32_t control_block_addr,              // address of 256 bit aligned block of memory 256 bits long to store control block in
-                        const uint32_t next_control_block_addr,         // address of the next control block to load (0 if you want the dma to stop)
-                        const uint32_t transfer_info                    // transfer info control reg
-                      )
-{
-
-   // write the control block
-   *((int*)control_block_addr + 0) = transfer_info;
-   *((int*)control_block_addr + 1) = source_addr;
-   *((int*)control_block_addr + 2) = dest_addr;
-   *((int*)control_block_addr + 3) = transfer_length;
-   *((int*)control_block_addr + 4) = ((dst_stride & 0xffff) << 16) | src_stride & 0xffff;
-   *((int*)control_block_addr + 5) = next_control_block_addr;
-
-   // channel 15 is in the VPU
-   if (channel == 15) {
-      DMA15_CS        = 0x0;
-      DMA15_CS        = (1<<DMA15_CS_INT_LSB) | (1<<DMA15_CS_END_LSB);
-      DMA15_CONBLK_AD = (int)control_block_addr;
-   } else {
-      DMA_CS(channel)        = 0x0 ;                                        // make sure dma is stopped
-      DMA_CS(channel)        = (1<<DMA_0_CS_INT_LSB) | (1<<DMA_0_CS_END_LSB); // clear interrupts and end flag by writing a 1 to them
-      DMA_CONBLK_AD(channel) = (int)control_block_addr;                     // give the dma the control block
-   }
-
-
-   // it wont start until we set the active bit
-
+uint8_t smi_freeAll(void){
+	unmap_segment(virt_clk_regs, PAGE_SIZE);
+	unmap_segment(virt_smi_regs, PAGE_SIZE);
+	return 1;
 }
 
+#define __print_smi(reg) printf(#reg " : 0x%x \t", reg);
+// Display DMA registers
+void disp_smi(void){
+    __print_smi(smi_cs->rxf);
+    __print_smi(smi_cs->txe);
+    __print_smi(smi_cs->rxd);
+    __print_smi(smi_cs->txd);
+    __print_smi(smi_cs->rxr);
+    __print_smi(smi_cs->txw);
+    __print_smi(smi_cs->aferr);
+    __print_smi(smi_cs->prdy);
+    __print_smi(smi_cs->edreq);
+    __print_smi(smi_cs->pxldat);
+    __print_smi(smi_cs->seterr);
+    __print_smi(smi_cs->pvmode);
+    __print_smi(smi_cs->intr);
+    __print_smi(smi_cs->intt);
+    __print_smi(smi_cs->intd);
+    __print_smi(smi_cs->teen);
+    __print_smi(smi_cs->pad);
+    __print_smi(smi_cs->write);
+    __print_smi(smi_cs->clear);
+    __print_smi(smi_cs->start);
+    __print_smi(smi_cs->active);
+    __print_smi(smi_cs->done);
+    __print_smi(smi_cs->enable);
+	printf("\r\n");
+    __print_smi(smi_l->len);
+	printf("\r\n");
+    __print_smi(smi_a->dev);
+    __print_smi(smi_a->addr);
+	printf("\r\n");
+    __print_smi(smi_d->data);
+	printf("\r\n");
+    __print_smi(smi_dc->dmaen);
+    __print_smi(smi_dc->dmap);
+    __print_smi(smi_dc->panicr);
+    __print_smi(smi_dc->panicw);
+    __print_smi(smi_dc->reqr);
+    __print_smi(smi_dc->reqw);
+	printf("\r\n");
+	for(uint8_t i=0; i<4; i++){
+    	__print_smi(smi_dsr[i]->rwidth);
+    	__print_smi(smi_dsr[i]->rsetup);
+    	__print_smi(smi_dsr[i]->mode68);
+    	__print_smi(smi_dsr[i]->fsetup);
+    	__print_smi(smi_dsr[i]->rhold);
+    	__print_smi(smi_dsr[i]->rpaceall);
+    	__print_smi(smi_dsr[i]->rpace);
+    	__print_smi(smi_dsr[i]->rdreq);
+    	__print_smi(smi_dsr[i]->rstrobe);
+	printf("\r\n");
+	}
 
-// *****************************************
-// start the dma channel
-// *****************************************
-void common_dma_start ( const uint32_t channel ) {
+	for(uint8_t i=0; i<4; i++){
+    	__print_smi(smi_dsw[i]->wwidth);
+    	__print_smi(smi_dsw[i]->wsetup);
+    	__print_smi(smi_dsw[i]->wformat);
+    	__print_smi(smi_dsw[i]->wswap);
+    	__print_smi(smi_dsw[i]->whold);
+    	__print_smi(smi_dsw[i]->wpaceall);
+    	__print_smi(smi_dsw[i]->wpace);
+    	__print_smi(smi_dsw[i]->wdreq);
+    	__print_smi(smi_dsw[i]->wstrobe);
+	printf("\r\n");
+	}
 
-   if (channel == 15) {
-      DMA15_CS |= (1<<DMA15_CS_ACTIVE_LSB);
-   } else {
-      DMA_CS(channel) |= (1<<DMA_8_CS_ACTIVE_LSB);
-   }
-
+    __print_smi(smi_dcs->write);
+    __print_smi(smi_dcs->done);
+    __print_smi(smi_dcs->start);
+    __print_smi(smi_dcs->enable);
+	printf("\r\n");
+    __print_smi(smi_da->dev);
+    __print_smi(smi_da->addr);
+	printf("\r\n");
+    __print_smi(smi_dd->data);
+	printf("\r\n");
+	volatile unsigned int* smi_clk = virt_clk_regs+(0xB0>>2);
+	__print_smi(smi_clk[0]);
+	printf("\r\n");
+	__print_smi(smi_clk[1]);
 }
-
-*/
-
-/*
-// Find out what revision board the Raspberry Pi is
-// Using the file '/proc/cpuinfo' for that.
-// returns 
-//  0 : could not tell 
-//  1 : rev 1
-//  2 : rev 2
-//  3 : B+
-//
-int pi_revision()
-{
-   FILE *fp;
-   int  revision, match, number;
-   char text[128]; // holds one line of file
-
-   revision = 0;
-   // Open the file with the CPU info
-   fp = fopen("/proc/cpuinfo","r");
-   if (fp)
-   { // Find the line which starts 'Revision'
-     while (fgets(text, 128, fp)) // get one line of text from file
-     {
-       if (!strncmp(text,"Revision",8)) // strncmp returns 0 if string matches
-       { // Get the revision number from the text
-      	 match = sscanf(text,"%*s : %0X",&number); // rev num is after the :
-      	 if (match == 1)
-      	   { // Yes, we have a revision number
-      	     if (number >= 10)
-      	       revision = 3;
-      	     else
-      	     if (number >= 4)
-      	       revision = 2;
-      	     else
-      	       revision = 1;
-      	   } // have number
-                break; // no use in reading more lines, so break out of the while
-       } // have revision text
-     } // get line from file
-     fclose(fp);
-   } // Have open file
-
-   return revision;
-} // pi_revision
- */

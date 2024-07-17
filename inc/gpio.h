@@ -15,7 +15,10 @@
 #define OUT_GPIO(g) 		*(virt_gpio_regs+((g)/10)) 		|=  (1<<(((g)%10)*3))
 #define SET_GPIO_ALT(g,a) 	*(virt_gpio_regs+(((g)/10))) 	|= (((a)<=3?(a)+4:(a)==4?3:2)<<(((g)%10)*3))
 
+typedef enum{alt0=0, alt1=1, alt2=2, alt3=3, alt4=4, alt5=5, IN=6, OUT=7}gpio_func_t;
+
 int init_gpio(void);
-void testGpio(void);
+uint8_t gpio_freeAll(void);
+uint8_t config_gpio(uint8_t gpio, gpio_func_t func);
 
 #endif // !GPIO_H
