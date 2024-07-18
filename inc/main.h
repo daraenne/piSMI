@@ -4,11 +4,7 @@
 #include <bcm_host.h>
 #include <stdint.h>
 #include <stdlib.h>
-#if __DEBUG
-	#include <stdio.h>
-#else
-	#define printf(...) /*printf commenter*/
-#endif
+#include <stdio.h>
 #include <unistd.h>
 #include <fcntl.h>
 #include <signal.h>
@@ -20,7 +16,7 @@
 #define NB_COUNTER		0b10000000000
 #define PAGE_SIZE		0x1000
 #define BUS_BASE		0x7E000000
-
+#define TIMEOUT			0xFFFF
 void* map_segment(void* addr, uint32_t size);
 void unmap_segment(void* addr, uint32_t size);
 

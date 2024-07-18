@@ -5,10 +5,12 @@
 
 #define setupPeriphs(func) if(!func()){ printf(#func " failed\r\n"); return EXIT_FAILURE; }	// macro pour l'initialisation des peripheriques
 
+extern volatile DMACtrlReg_t* virt_DMA_regs;
 uint32_t periph_addr;
 
 void freeAtEnd(void){
 	// free allocated memory
+	printf("\r\n");
 	gpio_freeAll();
 	printf("gpio free successful\r\n");
 	smi_freeAll();
@@ -33,57 +35,73 @@ start:
 		count[i] = i;
 		// printf("count[%d] = 0x%x\r\n", i, count[i]);
 	}
+	
+	set_smi_timing(0, 0, 10, 20, 10, 1);
 
-	set_smi_timing(0, 0, 10, 10, 10, 10);
-
-	// test dma
+	printf("r -> restart\r\n");
+	printf("d -> dma write\r\n");
+	printf("\t s -> smi\r\n");
+	printf("\t c -> char\r\n");
+	printf("s -> block smi write\r\n");
+	printf("ps -> print smi registers\r\n");
+	printf("q -> quit\r\n");
 	while(1){
-		config_gpio(7, OUT);
-		#define testSize 10
-		uint8_t _test[testSize] = "test";
-		DMAMemHandle_t* test = dma_malloc(testSize * sizeof(uint8_t));
-		DMAMemHandle_t* testres = dma_malloc(testSize * sizeof(uint8_t));
-		memcpy(test->virtual_addr, _test, testSize);
-		printf("test->virtual = %s\r\n", (uint8_t*)test->virtual_addr);
-		dma_setup_cb((uint32_t *) test->bus_addr, (uint32_t *) testres->bus_addr, testSize, 1, 0, 1);
-		start_dma(1);
-		sleep(1);
-		printf("testres->virtual = %s\r\n", (uint8_t*)testres->virtual_addr);
+		uint8_t choice[100];
+		printf("choose or type h for help : ");
+		scanf("%s",choice);
+		fflush(stdin);
+		if(choice[0] == 'd'){
+			if(choice[1] == 's'){
+				// smi_dma_write(0, NB_COUNTER, count, 0x5, 1, 32);
+				uint16_t tab[] = {1<<0, 1<<1, 1<<2, 1<<3, 1<<4, 1<<5, 1<<6, 1<<7, 1<<8, 1<<9, 1<<10, 1<<11, 1<<12, 1<<13, 1<<14, 1<<15};
+				smi_dma_write(0, 16, tab, 0b10011, 0, 20);
+			}else if(choice[1] == 'c'){
+				// volatile uint8_t testsBuff[2][5] = {"test", "0000"};
+				// printf("testsBuff[][] = {\"%s\",\"%s\"}\r\n",testsBuff[0], testsBuff[1]);
+				volatile DMAMemHandle_t* _test = dma_malloc(5 * sizeof(uint8_t));
+				((uint8_t*) _test->virtual_addr)[0] = 't';
+				((uint8_t*) _test->virtual_addr)[1] = 'e';
+				((uint8_t*) _test->virtual_addr)[2] = 's';
+				((uint8_t*) _test->virtual_addr)[3] = 't';
+				((uint8_t*) _test->virtual_addr)[4] = '\0';
+				printf("_test->virtual_addr = %s\r\n", _test->virtual_addr);
+				volatile DMAMemHandle_t* _testres = dma_malloc(5 * sizeof(uint8_t));
+				((uint8_t*) _testres->virtual_addr)[0] = '0';
+				((uint8_t*) _testres->virtual_addr)[1] = '0';
+				((uint8_t*) _testres->virtual_addr)[2] = '0';
+				((uint8_t*) _testres->virtual_addr)[3] = '0';
+				((uint8_t*) _testres->virtual_addr)[4] = '\0';
+				printf("_testres->virtual_addr = %s\r\n", _testres->virtual_addr);
+				dma_setup_smi_DMAcb((uint64_t *) _test->bus_addr, (uint64_t *) _testres->bus_addr, 5, 3, 1, 0);
+				start_dma(1);
+				sleep(1);
+				printf("_testres->virtual_addr = %s\r\n", _testres->virtual_addr);
+				// memcpy(testsBuff[1], _testres->virtual_addr, 5);
+				// printf("testsBuff[][] = {\"%s\",\"%s\"}\r\n",testsBuff[0], testsBuff[1]);
+				dma_free(_test);
+				dma_free(_testres);
+			}
+		}else if(choice[0] == 's'){
+			smi_block_write(0, NB_COUNTER, count, 0x5, TIMEOUT);
+		}else if(choice[0] == 'p'){
+			if(choice[1] == 's') disp_smi();
+			if(choice[1] == 'd') disp_dma();
+		}else if(choice[0] == 'r') goto start;
+		else if(choice[0] == 'q') freeAtEnd();
+		else if(choice[0] == 'h'){
+			printf("r -> restart\r\n");
+			printf("d -> dma write\r\n");
+			printf("\t s -> smi\r\n");
+			printf("\t c -> char\r\n");
+			printf("s -> block smi write\r\n");
+			printf("ps -> print smi registers\r\n");
+			printf("q -> quit\r\n");
+		}else printf("wrong choice\r\n");
 	}
 
-
-	// while(1){
-	// 	smi_block_write(0, NB_COUNTER, count, 0x5, 50000);
-	// 	// sleep(1);
-	// }
-
-	while(1){
-		printf("r -> restart\r\n");
-		printf("d -> dma write\r\n");
-		printf("b -> block write\r\n");
-		printf("S -> print smi registers\r\n");
-		printf("q -> quit\r\n");
-		switch(getchar()){
-			case 'd': 
-				while(getchar() != '\n');
-				smi_dma_write(0, NB_COUNTER, count, 0x5, 1, 32);
-				break;
-			case 'b':
-				while(getchar() != '\n');
-				smi_block_write(0, NB_COUNTER, count, 0x5, 500);
-				break;
-			case 'S':
-				while(getchar() != '\n');
-				disp_smi();
-				break;
-			case 'r': while(getchar() != '\n'); goto start;
-			case 'q': freeAtEnd();
-			case '\n': break;
-			default: while(getchar() != '\n'); break;
-		}
-	}
-
-	return EXIT_FAILURE;	// pas atteignable normalement
+	// pas atteignable normalement
+	freeAtEnd();
+	return EXIT_FAILURE;
 }
 
 // Get virtual memory segment for peripheral regs or physical mem
@@ -97,12 +115,11 @@ void *map_segment(void* addr, uint32_t size){
 		exit(-1);
 	}
 
-    mem = (uint32_t*) mmap(0, size, PROT_WRITE|PROT_READ, MAP_SHARED, fd, (uint32_t)addr);
+    mem = (uint32_t*) mmap(0, PAGE_SIZE, PROT_WRITE|PROT_READ, MAP_SHARED, fd, (uint32_t)addr);
 	if(mem == MAP_FAILED){
 		printf("mmap Failed");
 		exit(-1);
 	}
-
     close(fd);
     return(mem);
 }

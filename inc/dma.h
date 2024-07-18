@@ -19,16 +19,6 @@ typedef union{
 	volatile uint32_t reg;
 }DMA_CS_T;
 
-typedef struct {
-    DMA_CS_T cs;      						// DMA Channel Control and Status register
-    uint32_t cb_addr; 						// DMA Channel Control Block Address
-} DMACtrlReg_t;
-
-typedef union{
-	struct{ volatile uint32_t EN0:1, EN1:1, EN2:1, EN3:1, EN4:1, EN5:1, EN6:1, EN7:1, EN8:1, EN9:1, EN10:1, EN11:1, EN12:1, EN13:1, EN14:1, _x1:9, PAGE:4, PAGELITE:4; };
-	volatile uint32_t reg;
-}DMAEnableReg_t;
-
 #define DMA_TX_INFO_FIELDS inten:1, tdmode:1, _x1:1, wait_resp:1, dest_inc:1, dest_width:1, dest_dreq:1, dest_ignore:1,\
 							src_inc:1, src_width:1,src_dreq:1, src_ignore:1, burst_len:4,permap:5, wait_cyc:5, no_wide_burst:1
 typedef union{
@@ -47,18 +37,36 @@ typedef struct{
     uint32_t _x1;
 } DMA_CB_t __attribute__((aligned(32)));
 
+typedef struct {
+    DMA_CS_T cs;      						// DMA Channel Control and Status register
+    uint32_t cb_addr; 						// DMA Channel Control Block Address
+    DMA_TX_INFO_T tx_info;    				// Transfer information
+    uint32_t src_addr;        				// Source (bus) address
+    uint32_t dst_addr;     					// Destination (bus) address
+    uint32_t tx_len;     					// Transfer length (in bytes)
+    uint32_t stride;     					// 2D stride
+    uint32_t next_cb;    					// Next DMAControlBlock (bus) address
+	uint32_t debug;
+} DMACtrlReg_t;
+
+typedef union{
+	struct{ volatile uint32_t EN0:1, EN1:1, EN2:1, EN3:1, EN4:1, EN5:1, EN6:1, EN7:1, EN8:1, EN9:1, EN10:1, EN11:1, EN12:1, EN13:1, EN14:1, _x1:9, PAGE:4, PAGELITE:4; };
+	volatile uint32_t reg;
+}DMAEnableReg_t;
+
 typedef struct{
-    void* virtual_addr; 					// Virutal base address of the memory block
-    uint32_t bus_addr;  					// Bus address of the memory block
+    volatile void* virtual_addr; 					// Virutal base address of the memory block
+    volatile uint32_t bus_addr;  					// Bus address of the memory block
     uint32_t mb_handle; 					// Used internally by mailbox property interface
 	uint32_t size;
 } DMAMemHandle_t;
 
 uint8_t init_dma(void);
 void start_dma(uint8_t write);
-void dma_setup_cb(uint32_t* src_addr, uint32_t* dst_addr, uint8_t tx_len, uint8_t inc, uint8_t next_cb, uint8_t write);
+void dma_setup_smi_DMAcb(uint32_t* src_addr, uint32_t* dst_addr, uint8_t tx_len, uint8_t inc, uint8_t id_cb, uint8_t id_next_cb);
 DMAMemHandle_t* dma_malloc(unsigned int size);
 void dma_free(DMAMemHandle_t* mem);
 uint8_t dma_freeAll(void);
+void disp_dma(void);
 
 #endif // !DMA_H

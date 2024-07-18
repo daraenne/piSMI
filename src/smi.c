@@ -250,9 +250,8 @@ uint8_t smi_dma_write(uint8_t timing, uint32_t words, uint16_t *data, uint8_t ad
 	smi_dc->dmaen = 1;
 	smi_dc->reqw = treshold;
 	smi_dsw[timing]->wdreq = 0;
-	
-	memcpy(writeBuff->virtual_addr, data, words*2);
-	dma_setup_cb(writeBuff->bus_addr, (uint32_t *) (BUS_BASE + SMI_BASE + SMI_DATA_REG), words, 0, 1, 1);
+	memcpy(writeBuff->virtual_addr, data, words * sizeof(uint16_t));
+	dma_setup_smi_DMAcb(writeBuff->bus_addr, (uint32_t *) (BUS_BASE + SMI_BASE + SMI_DATA_REG), words, 1, 1, 0);
 	start_dma(1);
 	smi_cs->start = 1;
 	return 1;
@@ -306,8 +305,8 @@ uint8_t smi_freeAll(void){
 	return 1;
 }
 
-#define __print_smi(reg) printf(#reg " : 0x%x \t", reg);
 // Display DMA registers
+#define __print_smi(reg) do{if(reg) printf(#reg " : %3d   ", reg);}while(0);
 void disp_smi(void){
     __print_smi(smi_cs->rxf);
     __print_smi(smi_cs->txe);
@@ -387,4 +386,5 @@ void disp_smi(void){
 	__print_smi(smi_clk[0]);
 	printf("\r\n");
 	__print_smi(smi_clk[1]);
+	printf("\r\n");
 }
