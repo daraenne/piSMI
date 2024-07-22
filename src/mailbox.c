@@ -3,13 +3,13 @@ Original:
 https://github.com/raspberrypi/userland/blob/master/host_applications/linux/apps/hello_pi/hello_fft/mailbox.c
 */
 #include "mailbox.h"
-#define DEBUG
+// #define DEBUG
 
 static int mbox_property(int file_desc, void *buf){
 	int ret_val = ioctl(file_desc, IOCTL_MBOX_PROPERTY, buf);
 	if (ret_val < 0) printf("ioctl_set_msg failed:%d\n", ret_val);
 
-	#ifdef DEBUG
+	#if __DEBUG >= 2
 		uint32_t *p = buf, size = *(uint32_t *)buf;
 		for(uint8_t i=0; i<size/4; i++) printf("%04x: 0x%08x\n", i*sizeof *p, p[i]);
 	#endif
@@ -34,7 +34,7 @@ unsigned mem_alloc(int file_desc, unsigned size, unsigned align, unsigned flags)
 	// end
 	p[8] = END_TAG; 		// end tag
 
-	#ifdef DEBUG
+	#if __DEBUG >= 2
 		printf("mem_alloc : \r\n");
 		for(uint8_t i=0; i<p[0]/4; i++) printf("%04x: 0x%08x\n", i*sizeof *p, p[i]);
 	#endif
@@ -58,7 +58,7 @@ unsigned mem_free(int file_desc, unsigned handle){
 	//end
 	p[6] = END_TAG; // end tag
 
-	#ifdef DEBUG
+	#if __DEBUG >= 2
 		printf("mem_free : \r\n");
 		for(uint8_t i=0; i<p[0]/4; i++) printf("%04x: 0x%08x\n", i*sizeof *p, p[i]);
 	#endif
@@ -82,7 +82,7 @@ unsigned mem_lock(int file_desc, unsigned handle){
 	//end
 	p[6] = END_TAG; 		// end tag
 
-	#ifdef DEBUG
+	#if __DEBUG >= 2
 		printf("mem_lock : \r\n");
 		for(uint8_t i=0; i<p[0]/4; i++) printf("%04x: 0x%08x\n", i*sizeof *p, p[i]);
 	#endif
@@ -106,7 +106,7 @@ unsigned mem_unlock(int file_desc, unsigned handle){
 	//end
 	p[6] = END_TAG; 		// end tag
 
-	#ifdef DEBUG
+	#if __DEBUG >= 2
 		printf("mem_unlock : \r\n");
 		for(uint8_t i=0; i<p[0]/4; i++) printf("%04x: 0x%08x\n", i*sizeof *p, p[i]);
 	#endif

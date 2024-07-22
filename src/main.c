@@ -37,6 +37,8 @@ start:
 	}
 	
 	set_smi_timing(0, 0, 10, 20, 10, 1);
+	uint8_t smi_addr = 0b1010;
+	uint8_t choice[100];
 
 	printf("r -> restart\r\n");
 	printf("d -> dma write\r\n");
@@ -46,43 +48,36 @@ start:
 	printf("ps -> print smi registers\r\n");
 	printf("q -> quit\r\n");
 	while(1){
-		uint8_t choice[100];
+		smi_addr ^= 0b1111;
 		printf("choose or type h for help : ");
 		scanf("%s",choice);
 		fflush(stdin);
 		if(choice[0] == 'd'){
 			if(choice[1] == 's'){
-				// smi_dma_write(0, NB_COUNTER, count, 0x5, 1, 32);
-				uint16_t tab[] = {1<<0, 1<<1, 1<<2, 1<<3, 1<<4, 1<<5, 1<<6, 1<<7, 1<<8, 1<<9, 1<<10, 1<<11, 1<<12, 1<<13, 1<<14, 1<<15};
-				smi_dma_write(0, 16, tab, 0b10011, 0, 20);
+				uint32_t tab1[16] = {1<<0, 1<<1, 1<<2, 1<<3, 1<<4, 1<<5, 1<<6, 1<<7, 0<<8, 1<<9};
+				uint32_t tab2[1024];
+				smi_dma_write(0, 10 * sizeof(uint32_t), tab1, smi_addr, 0, 20);
+				for(uint16_t i=0; i<1024; i++) tab2[i] = i;
+				smi_dma_write(0, 1024 * sizeof(uint32_t), tab2, smi_addr, 0, 20);
 			}else if(choice[1] == 'c'){
-				// volatile uint8_t testsBuff[2][5] = {"test", "0000"};
-				// printf("testsBuff[][] = {\"%s\",\"%s\"}\r\n",testsBuff[0], testsBuff[1]);
 				volatile DMAMemHandle_t* _test = dma_malloc(5 * sizeof(uint8_t));
-				((uint8_t*) _test->virtual_addr)[0] = 't';
-				((uint8_t*) _test->virtual_addr)[1] = 'e';
-				((uint8_t*) _test->virtual_addr)[2] = 's';
-				((uint8_t*) _test->virtual_addr)[3] = 't';
-				((uint8_t*) _test->virtual_addr)[4] = '\0';
+				((uint8_t*) _test->virtual_addr)[0] = 't';((uint8_t*) _test->virtual_addr)[1] = 'e';((uint8_t*) _test->virtual_addr)[2] = 's';((uint8_t*) _test->virtual_addr)[3] = 't';((uint8_t*) _test->virtual_addr)[4] = '\0';
 				printf("_test->virtual_addr = %s\r\n", _test->virtual_addr);
+				
 				volatile DMAMemHandle_t* _testres = dma_malloc(5 * sizeof(uint8_t));
-				((uint8_t*) _testres->virtual_addr)[0] = '0';
-				((uint8_t*) _testres->virtual_addr)[1] = '0';
-				((uint8_t*) _testres->virtual_addr)[2] = '0';
-				((uint8_t*) _testres->virtual_addr)[3] = '0';
-				((uint8_t*) _testres->virtual_addr)[4] = '\0';
+				((uint8_t*) _testres->virtual_addr)[0] = '0';((uint8_t*) _testres->virtual_addr)[1] = '0';((uint8_t*) _testres->virtual_addr)[2] = '0';((uint8_t*) _testres->virtual_addr)[3] = '0';((uint8_t*) _testres->virtual_addr)[4] = '\0';
 				printf("_testres->virtual_addr = %s\r\n", _testres->virtual_addr);
-				dma_setup_smi_DMAcb((uint64_t *) _test->bus_addr, (uint64_t *) _testres->bus_addr, 5, 3, 1, 0);
+				
+				DMA_CB_t cb_testChar = {.src_addr=_test->bus_addr, .dst_addr=_testres->bus_addr, .tx_info.dest_inc=1, .tx_info.src_inc=1, .next_cb=0, .tx_len=5,};
+				dma_setup_CB(1, cb_testChar);
 				start_dma(1);
 				sleep(1);
 				printf("_testres->virtual_addr = %s\r\n", _testres->virtual_addr);
-				// memcpy(testsBuff[1], _testres->virtual_addr, 5);
-				// printf("testsBuff[][] = {\"%s\",\"%s\"}\r\n",testsBuff[0], testsBuff[1]);
 				dma_free(_test);
 				dma_free(_testres);
 			}
 		}else if(choice[0] == 's'){
-			smi_block_write(0, NB_COUNTER, count, 0x5, TIMEOUT);
+			smi_block_write(0, NB_COUNTER, count, smi_addr, TIMEOUT);
 		}else if(choice[0] == 'p'){
 			if(choice[1] == 's') disp_smi();
 			if(choice[1] == 'd') disp_dma();

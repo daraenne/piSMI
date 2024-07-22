@@ -17,6 +17,7 @@
 #define PAGE_SIZE		0x1000
 #define BUS_BASE		0x7E000000
 #define TIMEOUT			0xFFFF
+
 void* map_segment(void* addr, uint32_t size);
 void unmap_segment(void* addr, uint32_t size);
 

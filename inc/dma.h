@@ -55,15 +55,15 @@ typedef union{
 }DMAEnableReg_t;
 
 typedef struct{
-    volatile void* virtual_addr; 					// Virutal base address of the memory block
-    volatile uint32_t bus_addr;  					// Bus address of the memory block
+    volatile void* virtual_addr; 			// Virutal base address of the memory block
+    volatile uint32_t bus_addr;  			// Bus address of the memory block
     uint32_t mb_handle; 					// Used internally by mailbox property interface
 	uint32_t size;
 } DMAMemHandle_t;
 
 uint8_t init_dma(void);
 void start_dma(uint8_t write);
-void dma_setup_smi_DMAcb(uint32_t* src_addr, uint32_t* dst_addr, uint8_t tx_len, uint8_t inc, uint8_t id_cb, uint8_t id_next_cb);
+void dma_setup_CB(uint8_t id_cb, DMA_CB_t config);
 DMAMemHandle_t* dma_malloc(unsigned int size);
 void dma_free(DMAMemHandle_t* mem);
 uint8_t dma_freeAll(void);

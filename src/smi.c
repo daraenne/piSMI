@@ -13,10 +13,10 @@
 // 
 // Main access pointer to SMI peripheral
 //
-extern volatile DMAMemHandle_t* readBuff;
-extern volatile DMAMemHandle_t* writeBuff;
 extern volatile uint32_t*		virt_gpio_regs;
-extern uint32_t periph_addr;
+extern uint32_t 				periph_addr;
+volatile DMAMemHandle_t* 		readBuff;
+volatile DMAMemHandle_t* 		writeBuff;
 volatile uint32_t*				virt_clk_regs;
 volatile uint32_t*				virt_smi_regs;
 static volatile SMI_CS_REG_T*	smi_cs;
@@ -29,12 +29,24 @@ static volatile SMI_DSW_REG_T*	smi_dsw[4];
 static volatile SMI_DCS_REG_T*	smi_dcs;
 static volatile SMI_DA_REG_T*	smi_da;
 static volatile SMI_DD_REG_T*	smi_dd;
+static DMA_CB_t 				dma_cb_config;
 
 uint8_t init_smi_clk(void){
 	printf("addr smi = %x\r\n",periph_addr + SMI_BASE);
 	virt_smi_regs = (uint32_t*) map_segment((void *) periph_addr + SMI_BASE, PAGE_SIZE);
 	if(!virt_smi_regs){
 		printf("erreur lors de map_segment pour SMI\r\n");
+		return 0;
+	}
+	
+	readBuff = dma_malloc(READ_CNT * sizeof(uint32_t));
+	if(NULL == readBuff){
+		printf("erreur lors du malloc pour readBuff\r\n");
+		return 0;
+	}
+	writeBuff = dma_malloc(WRITE_CNT * sizeof(uint32_t));
+	if(NULL == writeBuff){
+		printf("erreur lors du malloc pour writeBuff\r\n");
 		return 0;
 	}
 
@@ -57,6 +69,11 @@ uint8_t init_smi_clk(void){
 		printf("erreur lors de map_segment pour CLK\r\n");
 		return 0;
 	}
+
+	dma_cb_config.tx_info.no_wide_burst = 1;
+	dma_cb_config.tx_info.wait_resp = 1;
+	dma_cb_config.tx_info.dest_dreq = 1;
+	dma_cb_config.tx_info.permap = 4;
 	return 1;
 }
 
@@ -83,7 +100,7 @@ uint8_t setup_smi(void){
 			return 0;
 		}
 	}
-	
+
 	// Set GPIO 0..25 to SMI mode
 	for (uint8_t i=0; i<26; i++){
 		INP_GPIO(i);
@@ -239,21 +256,35 @@ uint8_t smi_block_write(uint8_t timing, uint32_t words, uint16_t *data, uint8_t 
 	return 1;
 }
 
-uint8_t smi_dma_write(uint8_t timing, uint32_t words, uint16_t *data, uint8_t address, uint8_t loop, uint8_t treshold){
+uint8_t smi_dma_write(uint8_t timing, uint32_t bytes, uint16_t *data, uint8_t address, uint8_t loop, uint8_t treshold){
 	smi_cs->clear = 1;
 	smi_cs->enable = 1;
 	smi_cs->write = 1;
-	smi_l->len = words;
+	smi_l->len = bytes / sizeof(uint16_t);
 	smi_a->dev = timing & 0b11;
 	smi_a->addr = address;
-	
 	smi_dc->dmaen = 1;
+	smi_dc->dmap = 1;
 	smi_dc->reqw = treshold;
 	smi_dsw[timing]->wdreq = 0;
-	memcpy(writeBuff->virtual_addr, data, words * sizeof(uint16_t));
-	dma_setup_smi_DMAcb(writeBuff->bus_addr, (uint32_t *) (BUS_BASE + SMI_BASE + SMI_DATA_REG), words, 1, 1, 0);
+	
+
+	// for(uint32_t i=0; i<bytes/2; i++) ((uint16_t*)writeBuff->virtual_addr)[i] = data[i];
+	memcpy(writeBuff->virtual_addr, data, bytes);
+	dma_cb_config.tx_info.dest_inc = 0;
+	dma_cb_config.tx_info.src_inc = 1;
+	dma_cb_config.src_addr = writeBuff->bus_addr;
+	dma_cb_config.dst_addr = (uint32_t *) (BUS_BASE + SMI_BASE + SMI_DATA_REG);
+	dma_cb_config.tx_len = bytes;
+	dma_cb_config.next_cb = 0;
+	dma_setup_CB(1, dma_cb_config);
 	start_dma(1);
+
 	smi_cs->start = 1;
+	#if __DEBUG>=1
+		sleep(1);
+		disp_smi();
+	#endif
 	return 1;
 }
 
@@ -300,13 +331,15 @@ uint8_t smi_block_read(uint8_t timing, uint32_t words, uint16_t *data, uint8_t a
 }
 
 uint8_t smi_freeAll(void){
+	dma_free(readBuff);
+	dma_free(writeBuff);
 	unmap_segment(virt_clk_regs, PAGE_SIZE);
 	unmap_segment(virt_smi_regs, PAGE_SIZE);
 	return 1;
 }
 
 // Display DMA registers
-#define __print_smi(reg) do{if(reg) printf(#reg " : %3d   ", reg);}while(0);
+#define __print_smi(reg) do{if(reg) printf(#reg " : %3d   ", reg);}while(0)
 void disp_smi(void){
     __print_smi(smi_cs->rxf);
     __print_smi(smi_cs->txe);
@@ -337,7 +370,8 @@ void disp_smi(void){
     __print_smi(smi_a->dev);
     __print_smi(smi_a->addr);
 	printf("\r\n");
-    __print_smi(smi_d->data);
+    if(smi_cs->rxd) __print_smi(smi_d->data);
+	else printf("no data to read");
 	printf("\r\n");
     __print_smi(smi_dc->dmaen);
     __print_smi(smi_dc->dmap);

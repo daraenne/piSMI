@@ -1,8 +1,8 @@
 # compiler
 CC 		= gcc
-CFLAGS 	= -I inc -Wall 
+CFLAGS 	= -I inc -Wall -D__DEBUG=0
 LDFLAGS = -lbcm_host
-OPTI 	= #-Ofast -g3
+OPTI 	= # -Ofast -g3
 ARGS	= $(CFLAGS) $(OPTI)
 
 # dossiers et liste des fichiers

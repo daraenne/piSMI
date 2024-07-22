@@ -74,7 +74,7 @@ uint8_t set_smi_timing(uint8_t channel, uint8_t read, uint8_t setup, uint8_t str
 uint8_t smi_direct_write(uint8_t timing, uint32_t data, uint32_t address, uint32_t time_out);
 uint8_t smi_direct_read(uint8_t timing, uint32_t* data, uint32_t address, uint32_t time_out);
 uint8_t smi_block_write(uint8_t timing, uint32_t words, uint16_t *data, uint8_t address, uint32_t time_out);
-uint8_t smi_dma_write(uint8_t timing, uint32_t words, uint16_t *data, uint8_t address, uint8_t loop, uint8_t treshold);
+uint8_t smi_dma_write(uint8_t timing, uint32_t bytes, uint16_t *data, uint8_t address, uint8_t loop, uint8_t treshold);
 uint8_t smi_block_read(uint8_t timing, uint32_t words, uint16_t *data, uint8_t address, uint32_t time_out);
 void disp_smi(void);
 
