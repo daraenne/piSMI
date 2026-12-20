@@ -20,6 +20,9 @@ Liens utiles :
 - - - [Lean2 (epxlication du DMA)](https://iosoft.blog/2020/05/25/raspberry-pi-dma-programming/)
 - - - [Lean2 (epxlication du DMA)](https://iosoft.blog/2020/06/11/fast-data-capture-raspberry-pi/)
 - [datasheet utiles (?) raspberry pi](https://datasheets.raspberrypi.com/)
+## Licence
+Code sous licence MIT (voir `LICENSE`). Les PDF de `doc/` restent sous la licence de leurs auteurs (Raspberry Pi Ltd, Broadcom, Gert van Loo).
+
 ## Dépôt git
 Branches : `master` (bibliothèque en espace utilisateur, par `/dev/mem`), `dma` (essais du DMA), `kernelDriver` (passage en module noyau `KpiSMI.ko`).
 
