@@ -1,0 +1,5 @@
+# Fins de ligne LF partout (code compilé sur le Raspberry Pi), même avec core.autocrlf=true.
+* text=auto eol=lf
+
+# Documentation PDF
+*.pdf binary

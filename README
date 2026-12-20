@@ -20,3 +20,11 @@ Liens utiles :
 - - - [Lean2 (epxlication du DMA)](https://iosoft.blog/2020/05/25/raspberry-pi-dma-programming/)
 - - - [Lean2 (epxlication du DMA)](https://iosoft.blog/2020/06/11/fast-data-capture-raspberry-pi/)
 - [datasheet utiles (?) raspberry pi](https://datasheets.raspberrypi.com/)
+## Dépôt git
+Branches : `master` (bibliothèque en espace utilisateur, par `/dev/mem`), `dma` (essais du DMA), `kernelDriver` (passage en module noyau `KpiSMI.ko`).
+
+Contrôles avant commit dans `outils/hooks/` (fins de ligne LF, secrets, fichiers de plus de 5 Mo, forme du message `<partie>: <résumé>`). Après un clonage :
+```
+git config core.hooksPath outils/hooks
+git config commit.template .gitmessage
+```

@@ -1,0 +1,10 @@
+# <partie>: <ce qui change, 72 caractères au plus>
+#
+# Pourquoi et comment, en quelques lignes si besoin (lignes de 72 caractères au plus).
+#
+# <partie> : smi, dma, gpio, mailbox, driver (module noyau), build (makefile),
+# doc (README, PDF), projet (organisation du dépôt).
+#
+# Exemples :
+#   dma: corrige l'adresse bus des blocs de contrôle sur le Pi 3
+#   driver: alloue la structure mem avec sa vraie taille
