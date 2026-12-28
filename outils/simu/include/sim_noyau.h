@@ -111,9 +111,30 @@ typedef struct { unsigned long bits[1]; } dma_cap_mask_t;
 #define dma_cap_set(t, m) ((m).bits[0] |= 1UL << (t))
 struct dma_device { struct device *dev; };
 struct dma_chan { struct dma_device *device; int chan_id; };
-typedef bool (*dma_filter_fn)(struct dma_chan *, void *);
-struct dma_chan *sim_dma_request_channel(const dma_cap_mask_t *m, dma_filter_fn f, void *p);
-#define dma_request_channel(m, f, p) sim_dma_request_channel(&(m), f, p)
+/* dmaengine : le canal vient du device tree, comme avec le noyau Raspberry Pi */
+struct device_node { int bidon; };
+struct device_node *of_find_compatible_node(struct device_node *de, const char *type, const char *compat);
+void of_node_put(struct device_node *n);
+struct dma_chan *of_dma_request_slave_channel(struct device_node *n, const char *nom);
+enum dma_transfer_direction { DMA_MEM_TO_MEM, DMA_MEM_TO_DEV, DMA_DEV_TO_MEM };
+enum dma_slave_buswidth { DMA_SLAVE_BUSWIDTH_4_BYTES = 4 };
+struct dma_slave_config { enum dma_transfer_direction direction; phys_addr_t src_addr, dst_addr; enum dma_slave_buswidth src_addr_width, dst_addr_width; };
+#define DMA_PREP_INTERRUPT 1
+#define DMA_CTRL_ACK 2
+typedef int dma_cookie_t;
+struct dma_async_tx_descriptor { void (*callback)(void *); void *callback_param; };
+int dmaengine_slave_config(struct dma_chan *c, struct dma_slave_config *cfg);
+struct dma_async_tx_descriptor *dmaengine_prep_slave_single(struct dma_chan *c, dma_addr_t a, size_t n, enum dma_transfer_direction d, unsigned long f);
+dma_cookie_t dmaengine_submit(struct dma_async_tx_descriptor *d);
+int dma_submit_error(dma_cookie_t c);
+void dma_async_issue_pending(struct dma_chan *c);
+int dmaengine_terminate_sync(struct dma_chan *c);
+struct completion { volatile unsigned done; };
+#define DECLARE_COMPLETION(c) struct completion c = { 0 }
+void complete(struct completion *c);
+void reinit_completion(struct completion *c);
+unsigned long wait_for_completion_timeout(struct completion *c, unsigned long jiffies);
+unsigned long msecs_to_jiffies(unsigned ms);
 void dma_release_channel(struct dma_chan *c);
 
 /* signaux, interruptions, ioctl */
@@ -128,6 +149,8 @@ typedef irqreturn_t (*irq_handler_t)(int, void *);
 #define GPIO_DYNAMIC_BASE 512
 #define _IO(type, nr) (((type) << 8) | (nr))
 
+#define module_param(n, t, p)
+#define MODULE_PARM_DESC(n, t)
 #define MODULE_LICENSE(x)
 #define MODULE_AUTHOR(x)
 #define MODULE_DESCRIPTION(x)

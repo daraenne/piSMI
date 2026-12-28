@@ -57,7 +57,8 @@ static void t_un_echec(void) {
 }
 static int echecs_init(void) {
 	static const struct { const char *f; int max; } l[] = { { "alloc_chrdev_region", 1 }, { "class_create", 1 }, { "device_create", 1 },
-		{ "cdev_add", 1 }, { "ioremap", 4 }, { "dma_request_channel", 1 }, { "kmalloc", 3 }, { "dma_alloc_coherent", 3 } };
+		{ "cdev_add", 1 }, { "ioremap", 3 }, { "of_find_compatible_node", 1 },
+		{ "of_dma_request_slave_channel", 1 }, { "dmaengine_slave_config", 1 }, { "kmalloc", 2 }, { "dma_alloc_coherent", 2 } };
 	int k = 0;
 	for (size_t i = 0; i < ARRAY_SIZE(l); i++) for (inj_n = 1; inj_n <= l[i].max; inj_n++) {
 		char nom[80]; inj = l[i].f; snprintf(nom, sizeof nom, "Dinit : échec de %s n°%d", inj, inj_n); k += sim_lancer(nom, t_un_echec);
@@ -110,16 +111,18 @@ static void t_lecture_longue(void) {
 	u = sim_user(100); r = sim_fops()->read(&fichier, u, 100, &pos); sim_check(r == 0, "2e lecture : %zd au lieu de 0 (fin de fichier)", r);
 }
 
-/* --- DMA : numéros de blocs de contrôle (1 et 2) --- */
-static void t_dma_chaine(void) {
-	init(); DMAMemHandle_t *a = dma_malloc(64), *b = dma_malloc(64), *c = dma_malloc(64);
-	for (int i = 0; i < 32; i++) ((volatile uint8_t *)a->virtual_addr)[i] = i + 1;
-	DMA_CB_t cb = { 0 }; cb.tx_info.src_inc = 1; cb.tx_info.dest_inc = 1; cb.tx_len = 32;
-	cb.src_addr = a->bus_addr; cb.dst_addr = b->bus_addr; cb.next_cb = 2; dma_setup_CB(1, cb);
-	cb.src_addr = b->bus_addr; cb.dst_addr = c->bus_addr; cb.next_cb = 0; dma_setup_CB(2, cb);
-	dma_start(1); finir(); SANS("dma-cb");
-	sim_check(((volatile uint8_t *)b->virtual_addr)[31] == 32, "bloc 1 non exécuté correctement");
-	sim_check(((volatile uint8_t *)c->virtual_addr)[31] == 32, "bloc 2 (next_cb) non exécuté correctement");
+/* --- DMA --- */
+static void horloge(int marche) { *(volatile uint32_t *)ioremap(REG_CLK_CTL, 4) = 0x5Au << 24 | (marche ? 1u << 4 | 6 : 0); }
+static void t_dma_delai(void) {
+	uint8_t d[200]; for (int i = 0; i < 200; i++) d[i] = i;
+	init(); horloge(0); ecrire(d, 200, 200);
+	ssize_t r = ecrire(d, 200, 200); sim_check(r == -EIO, "SMI bloqué : retourne %zd au lieu de -EIO", r);
+	horloge(1); int avant = sim_nbus; r = ecrire(d, 200, 200); finir();
+	sim_check(r == 200, "après le blocage : retourne %zd", r); bus_attendu(avant, d, 200, "après le blocage");
+}
+static void t_dma_prep(void) {
+	uint8_t d[4] = { 0 }; init(); sim_echec("dmaengine_prep_slave_single", 1); ssize_t r = ecrire(d, 4, 4);
+	sim_check(r == -EIO, "retourne %zd au lieu de -EIO", r);
 }
 static void t_dma_canal(void) { uint8_t d[4] = { 1, 2, 3, 4 }; init(); ecrire(d, 4, 4); SANS("dma-canal"); }
 
@@ -162,7 +165,8 @@ static void t_cycle(void) {
 	sim_check(!sim_ressources(), "ressources non rendues");
 }
 static void t_dexit_actif(void) {
-	uint8_t d[200] = { 0 }; init(); ecrire(d, 200, 200); sim_module_exit(); SANS("dma-free-actif");
+	uint8_t d[200] = { 0 }; init(); ecrire(d, 200, 200); sim_module_exit(); SANS("dma-free-actif"); bus_attendu(0, d, 200, "fin du transfert");
+	sim_check(!(sim_reg(0xFE600000u) & 1), "le SMI reste validé");
 }
 
 int main(void) {
@@ -174,14 +178,15 @@ int main(void) {
 		{ "Dwrite : count énorme", t_ecriture_enorme }, { "Dwrite : échec de kmalloc", t_ecriture_kmalloc },
 		{ "Dwrite : count nul", t_ecriture_vide }, { "Dwrite : pointeur invalide", t_ecriture_mauvaise },
 		{ "Dread : tampon court", t_lecture_courte }, { "Dread : longueur et fin de fichier", t_lecture_longue },
-		{ "DMA : chaînage de deux blocs", t_dma_chaine }, { "DMA : canal réservé = canal programmé", t_dma_canal },
+		{ "DMA : aucun canal programmé à la main", t_dma_canal },
+		{ "DMA : SMI bloqué puis reprise", t_dma_delai }, { "DMA : échec de préparation", t_dma_prep },
 		{ "smi_direct_write", t_direct_ecr }, { "smi_direct_read", t_direct_lect }, { "smi_block_write", t_bloc_ecr },
 		{ "smi_block_read", t_bloc_lect }, { "smi_block_read : longueur impaire", t_bloc_lect_impair },
 		{ "smi_block_read : après une écriture", t_bloc_lect_apres_ecr },
 		{ "smi_block_read : délai", t_bloc_lect_delai }, { "Dexit pendant un transfert", t_dexit_actif }, { "Cycle complet sans anomalie", t_cycle } };
 	int k = 0, n = ARRAY_SIZE(t);
 	for (int i = 0; i < n; i++) k += sim_lancer(t[i].nom, t[i].f);
-	k += echecs_init(); n += 15;
+	k += echecs_init(); n += 14;
 	printf("\n%d test(s) sur %d en échec. Simulation fonctionnelle : ne valide ni les timings ni l'électrique.\n", k, n);
 	return k != 0;
 }

@@ -10,6 +10,7 @@
 #include <linux/ioctl.h>
 #include <linux/gpio.h>
 #include <linux/uaccess.h>
+#include <linux/mutex.h>
 #include <linux/slab.h>
 
 #include "../inc/gpio.h"

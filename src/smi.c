@@ -14,7 +14,6 @@ static volatile SMI_DA_REG_T*	smi_da;
 static volatile SMI_DD_REG_T*	smi_dd;
 static volatile DMAMemHandle_t* readBuff;
 static DMAMemHandle_t* 			writeBuff;
-static DMA_CB_t 				dma_cb_config;
 
 uint8_t smi_init(void){
 	virt_smi_regs = (uint32_t*) ioremap(PERIPH_BASE + SMI_BASE, SMI_REGS_SIZE);
@@ -53,10 +52,6 @@ uint8_t smi_init(void){
 		return 0;
 	}
 
-	dma_cb_config.tx_info.no_wide_burst = 1;
-	dma_cb_config.tx_info.wait_resp = 1;
-	dma_cb_config.tx_info.dest_dreq = 1;
-	dma_cb_config.tx_info.permap = 4;
 	return 1;
 }
 
@@ -215,16 +210,26 @@ uint8_t smi_block_write(uint8_t timing, uint32_t words, uint16_t *data, uint8_t 
 	return 1;
 }
 
-uint8_t smi_dma_write(uint8_t timing, uint32_t bytes, uint16_t *data, uint8_t address, uint8_t loop, uint8_t treshold){
-	uint32_t attente = DMA_TIMEOUT_US;
+// attend la fin du DMA puis du SMI ; si le SMI reste bloque, le desactive et retourne 0
+static uint8_t smi_wait(void){
+	uint8_t ok = dma_wait(DMA_TIMEOUT_MS);
+	uint32_t retry = DMA_TIMEOUT_MS * 100;		// par pas de 10 us
 
-	// le DMA lit encore writeBuff et le SMI vide sa FIFO : ne rien toucher avant la fin
-	if(!dma_wait(DMA_TIMEOUT_US)) return 0;
-	while(smi_cs->active){
-		if(attente < 10) return 0;
-		usleep_range(10, 20);
-		attente -= 10;
+	while(ok && smi_cs->active){
+		if(!retry--) ok = 0;
+		else usleep_range(10, 20);
 	}
+	if(!ok){
+		printk(KERN_ERR "Erreur : le transfert SMI ne se termine pas\r\n");
+		smi_dcs->enable = 0;
+		smi_cs->enable = 0;
+	}
+	return ok;
+}
+
+uint8_t smi_dma_write(uint8_t timing, uint32_t bytes, uint16_t *data, uint8_t address, uint8_t loop, uint8_t treshold){
+	// le DMA lit encore writeBuff et le SMI vide sa FIFO : ne rien toucher avant la fin
+	if(!smi_wait()) return 0;
 
 	smi_cs->clear = 1;
 	smi_cs->enable = 1;
@@ -240,14 +245,7 @@ uint8_t smi_dma_write(uint8_t timing, uint32_t bytes, uint16_t *data, uint8_t ad
 
 	// for(uint32_t i=0; i<bytes/2; i++) ((uint16_t*)writeBuff->virtual_addr)[i] = data[i];
 	memcpy((void *) writeBuff->virtual_addr, data, bytes);
-	dma_cb_config.tx_info.dest_inc = 0;
-	dma_cb_config.tx_info.src_inc = 1;
-	dma_cb_config.src_addr = writeBuff->bus_addr;
-	dma_cb_config.dst_addr = BUS_BASE + SMI_BASE + SMI_DATA_REG;
-	dma_cb_config.tx_len = bytes;
-	dma_cb_config.next_cb = 0;
-	dma_setup_CB(1, dma_cb_config);
-	if(!dma_start(1)) return 0;
+	if(!dma_start(writeBuff->bus_addr, bytes)) return 0;
 
 	smi_cs->start = 1;
 	#if __DEBUG >= 1
@@ -295,6 +293,13 @@ uint8_t smi_block_read(uint8_t timing, uint32_t words, uint16_t *data, uint8_t a
 }
 
 void smi_freeAll(void){
+	if(smi_cs){				// laisse finir le transfert en cours, puis arrete le SMI
+		smi_wait();
+		smi_dc->dmaen = 0;
+		smi_dcs->enable = 0;
+		smi_cs->enable = 0;
+		smi_cs = NULL;
+	}
 	dma_free(readBuff);
 	dma_free(writeBuff);
 	readBuff = NULL;

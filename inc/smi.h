@@ -2,6 +2,7 @@
 #define SMI_H
 
 #include <linux/bits.h>
+#include <linux/delay.h>
 #include "../inc/gpio.h"
 #include "../inc/dma.h"
 

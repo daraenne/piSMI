@@ -17,6 +17,15 @@ static struct cdev devFile;
 /* ioctl et irq */
 static struct task_struct *task = NULL;
 
+/* un seul transfert a la fois */
+static DEFINE_MUTEX(smi_lock);
+
+/* Adresse de SMI_D donnee a dmaengine : physique (0xFE60000C) pour le noyau Raspberry Pi,
+ * bus (0x7E60000C) pour le noyau standard. Avec la mauvaise, le DMA ecrirait en RAM. */
+static unsigned long smi_dma_addr = PERIPH_BASE + SMI_BASE + SMI_DATA_REG;
+module_param(smi_dma_addr, ulong, 0444);
+MODULE_PARM_DESC(smi_dma_addr, "adresse de SMI_D pour dmaengine (0x7E60000C avec un noyau standard)");
+
 
 static ssize_t Dread(struct file *f, char __user *user_buffer, size_t count, loff_t *offs){
 	static const char msg[] = "test de copie\n";
@@ -42,7 +51,9 @@ static ssize_t Dwrite(struct file *f, const char __user *user_buffer, size_t cou
 		goto fin;
 	}
 	for(size_t i=0; i<nb; i++) tab[i] = octets[i];		// un octet utilisateur = un mot de 16 bits
+	mutex_lock(&smi_lock);
 	if(!smi_dma_write(0, nb * sizeof(*tab), tab, 2, 0, 20)) ret = -EIO;
+	mutex_unlock(&smi_lock);
 fin:
 	kfree(tab);
 	kfree(octets);
@@ -119,8 +130,8 @@ static int __init Dinit(void) {
 		goto gpioIniterror;
 	}
 	printk(KERN_NOTICE "Initialisation des gpio OK\r\n");
-	if(!dma_init()){
-		printk(KERN_ERR "Erreur : impossible de récupérer les registres DMA et d'allouer les CBs\r\n");
+	if(!dma_init(smi_dma_addr)){
+		printk(KERN_ERR "Erreur : impossible d'obtenir un canal DMA\r\n");
 		goto dmaInitError;
 	}
 	printk(KERN_NOTICE "Initialisation des DMA OK\r\n");

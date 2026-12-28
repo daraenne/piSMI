@@ -24,6 +24,8 @@ void  sim_canal_reserve(int canal);     /* canal DMA attribué par dmaengine, -1
 uint32_t sim_reg(uint32_t phys);        /* lecture sans effet de bord */
 int   sim_smi_actif(void);
 int   sim_dma_actif(void);
+void  sim_dma_lancer(int canal, uint32_t src, uint32_t dst, uint32_t n, void (*fin)(void));
+void  sim_dma_arreter(int canal);
 
 /* Transferts vus sur le bus SMI */
 typedef struct { uint8_t ecriture, direct, dev, adr; uint16_t data; } sim_bus_t;

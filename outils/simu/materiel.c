@@ -73,7 +73,7 @@ static struct {
 static uint16_t perif = 0x1000;		/* le périphérique simulé rend 0x1000, 0x1001, ... */
 sim_bus_t sim_bus[8192]; int sim_nbus;
 /* DMA */
-static struct { int actif, fin, erreur, bloque; uint32_t cb, ti, src, dst, len, next; } D[15];
+static struct { int actif, fin, erreur, bloque; uint32_t cb, ti, src, dst, len, next; void (*rappel)(void); } D[15];
 
 #define R(b, off) blocs[b].hw[(off) / 4]
 #define CS_ENABLE 1u
@@ -165,10 +165,17 @@ static void tick_dma(void) {
 		}
 		if (!D[c].len) {
 			D[c].fin = 1; D[c].cb = D[c].next;
-			if (D[c].next) charger_cb(c); else D[c].actif = 0;
+			if (D[c].next) charger_cb(c); else { D[c].actif = 0; if (D[c].rappel) D[c].rappel(); }
 		}
 	}
 }
+/* transfert lancé par le faux dmaengine : DREQ 4 (SMI), source incrémentée */
+void sim_dma_lancer(int c, uint32_t src, uint32_t dst, uint32_t n, void (*fin)(void)) {
+	memset(&D[c], 0, sizeof D[c]);
+	D[c].ti = 4u << 16 | 1u << 8 | 1u << 6; D[c].src = src; D[c].dst = dst; D[c].len = n; D[c].rappel = fin; D[c].actif = 1;
+	sim_log("DMA%d SRC=0x%08x DST=0x%08x LEN=%u", c, src, dst, n);
+}
+void sim_dma_arreter(int c) { memset(&D[c], 0, sizeof D[c]); }
 void sim_tick(int n) { while (n-- > 0) { tick_dma(); tick_smi(); } }
 int sim_smi_actif(void) { return S.actif; }
 int sim_dma_actif(void) { for (int c = 0; c < 15; c++) if (D[c].actif) return 1; return 0; }

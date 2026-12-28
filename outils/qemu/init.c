@@ -23,7 +23,8 @@ int main(void) {
 	setvbuf(stdout, NULL, _IOLBF, 1024);
 	for (int tour = 1; tour <= 2; tour++) {		/* deux tours : le déchargement doit tout rendre */
 		printf("<3>--- tour %d\n", tour);
-		int m = open("/KpiSMI.ko", O_RDONLY); long r = syscall(SYS_finit_module, m, "", 0); res("insmod", r, r == 0); close(m);
+		int m = open("/KpiSMI.ko", O_RDONLY); long r = syscall(SYS_finit_module, m, "smi_dma_addr=0x7E60000C", 0);	/* noyau standard : adresse bus */
+		res("insmod", r, r == 0); close(m);
 		if (r) break;
 		int f = open("/dev/KpiSMI", O_RDWR); res("open", f, f >= 0); if (f < 0) break;
 		memset(b, '#', sizeof b);

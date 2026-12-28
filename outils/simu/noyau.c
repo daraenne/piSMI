@@ -7,8 +7,8 @@ void *malloc(size_t); void free(void *);
 #define KMALLOC_MAX (4u << 20)
 
 /* ---------- suivi des ressources ---------- */
-enum { R_KMALLOC, R_IOREMAP, R_COHERENT, R_CANAL, R_REGION, R_CLASSE, R_DEVICE, R_CDEV, NR };
-static const char *noms[NR] = { "kmalloc", "ioremap", "dma_alloc_coherent", "canal DMA", "numéro de périphérique", "classe", "device", "cdev" };
+enum { R_KMALLOC, R_IOREMAP, R_COHERENT, R_CANAL, R_REGION, R_CLASSE, R_DEVICE, R_CDEV, R_NOEUD, NR };
+static const char *noms[NR] = { "kmalloc", "ioremap", "dma_alloc_coherent", "canal DMA", "numéro de périphérique", "classe", "device", "cdev", "nœud device tree" };
 static int compte[NR];
 int sim_ressources(void) {
 	int n = 0;
@@ -127,12 +127,51 @@ void dmam_free_coherent(struct device *d, size_t n, void *p, dma_addr_t bus) {
 	sim_err("dmam", "dmam_free_coherent sur un bloc alloué par dma_alloc_coherent");
 	dma_free_coherent(d, n, p, bus);
 }
-/* Sur le Pi, chan_id est l'ordre d'enregistrement, pas le numéro matériel : ici chan_id 1 = canal 2. */
+/* canal 2 attribué ; chan_id est un ordre d'enregistrement, pas le numéro matériel */
+#define CANAL 2
 static struct dma_device dmadev = { &device_dma };
 static struct dma_chan canal = { &dmadev, 1 };
-struct dma_chan *sim_dma_request_channel(const dma_cap_mask_t *m, dma_filter_fn f, void *p) {
-	(void)m; (void)f; (void)p; if (sim_doit_echouer("dma_request_channel")) return NULL;
-	compte[R_CANAL]++; sim_canal_reserve(2); return &canal;
+static struct device_node noeud_smi;
+static struct dma_slave_config cfg;
+static struct { struct dma_async_tx_descriptor d; uint32_t src, n; int etat; } desc;	/* 1 préparé, 2 soumis, 3 lancé */
+
+struct device_node *of_find_compatible_node(struct device_node *de, const char *type, const char *compat) {
+	(void)de; (void)type;
+	if (sim_doit_echouer("of_find_compatible_node") || strcmp(compat, "brcm,bcm2835-smi")) return NULL;
+	compte[R_NOEUD]++; return &noeud_smi;
+}
+void of_node_put(struct device_node *n) { if (n) compte[R_NOEUD]--; }
+struct dma_chan *of_dma_request_slave_channel(struct device_node *n, const char *nom) {
+	if (sim_doit_echouer("of_dma_request_slave_channel") || n != &noeud_smi || strcmp(nom, "rx-tx")) return ERR_PTR(-ENODEV);
+	compte[R_CANAL]++; sim_canal_reserve(CANAL); return &canal;
+}
+int dmaengine_slave_config(struct dma_chan *c, struct dma_slave_config *k) {
+	(void)c; if (sim_doit_echouer("dmaengine_slave_config")) return -EINVAL;
+	cfg = *k; return 0;
+}
+struct dma_async_tx_descriptor *dmaengine_prep_slave_single(struct dma_chan *c, dma_addr_t a, size_t n, enum dma_transfer_direction d, unsigned long f) {
+	(void)f;
+	if (sim_doit_echouer("dmaengine_prep_slave_single")) return NULL;
+	if (c != &canal || d != DMA_MEM_TO_DEV || cfg.dst_addr_width != DMA_SLAVE_BUSWIDTH_4_BYTES || !n) return NULL;
+	if (desc.etat == 3 && sim_dma_actif()) sim_err("dma-actif", "nouveau transfert préparé avant la fin du précédent");
+	memset(&desc, 0, sizeof desc); desc.src = a; desc.n = n; desc.etat = 1; return &desc.d;
+}
+dma_cookie_t dmaengine_submit(struct dma_async_tx_descriptor *d) { (void)d; desc.etat = 2; return 1; }
+int dma_submit_error(dma_cookie_t c) { return c < 0 ? c : 0; }
+static void dma_termine(void) { if (desc.d.callback) desc.d.callback(desc.d.callback_param); }
+void dma_async_issue_pending(struct dma_chan *c) {
+	(void)c; if (desc.etat != 2) { sim_err("dma-ordre", "issue_pending sans descripteur soumis"); return; }
+	/* le pilote DMA du noyau Raspberry Pi convertit l'adresse physique en adresse bus */
+	if (cfg.dst_addr != 0xFE60000Cu) sim_err("dma-dst", "dst_addr=0x%llx n'est pas l'adresse physique de SMI_D", (unsigned long long)cfg.dst_addr);
+	desc.etat = 3; sim_dma_lancer(CANAL, desc.src, cfg.dst_addr - 0x80000000u, desc.n, dma_termine);
+}
+int dmaengine_terminate_sync(struct dma_chan *c) { (void)c; sim_dma_arreter(CANAL); desc.etat = 0; return 0; }
+void complete(struct completion *c) { c->done++; }
+void reinit_completion(struct completion *c) { c->done = 0; }
+unsigned long msecs_to_jiffies(unsigned ms) { return ms; }
+unsigned long wait_for_completion_timeout(struct completion *c, unsigned long j) {
+	for (unsigned long i = 0; i < j * 1000; i++) { if (c->done) { c->done--; return j - i / 1000; } sim_tick(1); }
+	return 0;
 }
 void dma_release_channel(struct dma_chan *c) {
 	if (c == &canal && compte[R_CANAL]) { compte[R_CANAL]--; sim_canal_reserve(-1); } else sim_err("dma-canal", "dma_release_channel(%p)", (void *)c);

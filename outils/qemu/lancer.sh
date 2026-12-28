@@ -9,11 +9,19 @@ t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
 mkdir -p "$t/mod/bin" "$t/racine"
 cp -r "$racine/src" "$racine/inc" "$racine/Makefile" "$t/mod/"
 make -C "$KBUILD" M="$t/mod" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- KBUILD_MODPOST_WARN=1 modules
+# Le noyau standard n'a pas de nœud SMI : on l'ajoute, tel qu'il est dans celui de Raspberry Pi
+dtc="$KBUILD/scripts/dtc/dtc"
+"$dtc" -q -I dtb -O dts "$KBUILD/arch/arm64/boot/dts/broadcom/bcm2711-rpi-4-b.dtb" > "$t/pi.dts"
+cat >> "$t/pi.dts" <<'FIN'
+/ { soc { smi@7e600000 { compatible = "brcm,bcm2835-smi"; reg = <0x7e600000 0x100>;
+	dmas = <&{/soc/dma-controller@7e007000} 4>; dma-names = "rx-tx"; status = "disabled"; }; }; };
+FIN
+"$dtc" -q -I dts -O dtb "$t/pi.dts" > "$t/pi.dtb"
 aarch64-linux-gnu-gcc -static -O1 -Wall "$ici/init.c" -o "$t/racine/init"
 cp "$t/mod/bin/KpiSMI.ko" "$t/racine/"
 (cd "$t/racine" && find . | cpio -o -H newc --quiet) > "$t/initrd"
 qemu-system-aarch64 -M raspi4b -kernel "$KBUILD/arch/arm64/boot/Image" \
-	-dtb "$KBUILD/arch/arm64/boot/dts/broadcom/bcm2711-rpi-4-b.dtb" -initrd "$t/initrd" \
+	-dtb "$t/pi.dtb" -initrd "$t/initrd" \
 	-append "console=ttyAMA1,115200 keep_bootcon earlycon=pl011,mmio32,0xfe201000 loglevel=${LOGLEVEL:-5} printk.devkmsg=on" \
 	-d unimp -D "$t/unimp" -display none -no-reboot -monitor none -serial "file:$t/sortie" < /dev/null &
 vm=$!
