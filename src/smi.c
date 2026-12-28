@@ -248,7 +248,8 @@ uint8_t smi_dma_write(uint8_t timing, uint32_t bytes, uint16_t *data, uint8_t ad
 }
 
 uint8_t smi_block_read(uint8_t timing, uint32_t words, uint16_t *data, uint8_t address, uint32_t time_out){
-	// clear done bit, enable for writes 
+	// clear done bit, enable for reads 
+	smi_cs->write = 0;
 	smi_cs->done = 1;
 	smi_cs->enable = 1;
 	smi_cs->clear = 1;
@@ -262,14 +263,17 @@ uint8_t smi_block_read(uint8_t timing, uint32_t words, uint16_t *data, uint8_t a
 	smi_cs->enable = 1;
 	smi_cs->start = 1;
 	
-	while(words){ 
-		while(smi_cs->rxd){
+	uint32_t tmpBuff = time_out;
+	while(--time_out && words){
+		if(smi_cs->rxd){
 			*data++ = (uint16_t) smi_d->data;
 			words--;
 		}
 	}
+	if (time_out==0) return 0;
 
 	// Busy wait till done
+	time_out = tmpBuff;
 	while(--time_out && !(smi_cs->done));
 	if (time_out==0) return 0;   
 	
