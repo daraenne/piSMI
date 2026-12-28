@@ -35,15 +35,20 @@ uint8_t dma_init(void){
 	return 1;
 }
 
+// adresse bus du bloc de controle id_cb (numerote a partir de 1)
+static uint32_t dma_cb_bus(uint8_t id_cb){
+	return (uint32_t) dma_cbs->bus_addr + (id_cb-1) * sizeof(DMA_CB_t);
+}
+
 void dma_setup_CB(uint8_t id_cb, DMA_CB_t config){
-	DMA_CB_t* cb = (DMA_CB_t*) ((uint32_t*) dma_cbs->virtual_addr + (id_cb-1));
+	volatile DMA_CB_t* cb = (volatile DMA_CB_t*) dma_cbs->virtual_addr + (id_cb-1);
 
 	cb->tx_info.reg = config.tx_info.reg;
 	cb->tx_len = config.tx_len;
 	cb->src_addr = config.src_addr;
 	cb->dst_addr = config.dst_addr;
 	cb->stride = config.stride;
-	cb->next_cb =(uint32_t) (!config.next_cb)? 0 : (DMA_CB_t*) ((uint32_t*) dma_cbs->virtual_addr + (config.next_cb-1));
+	cb->next_cb = (!config.next_cb)? 0 : dma_cb_bus(config.next_cb);
 }
 
 void dma_start(uint8_t id_cb){
@@ -54,7 +59,7 @@ void dma_start(uint8_t id_cb){
 	}
 	virt_DMAEN_reg->EN5 = 1;
 	virt_DMA_regs->cs.reset = 1;
-	virt_DMA_regs->cb_addr = (uint32_t) dma_cbs->bus_addr + (id_cb-1);
+	virt_DMA_regs->cb_addr = dma_cb_bus(id_cb);
 	virt_DMA_regs->cs.end = 1;
 	virt_DMA_regs->cs.active = 1;
 
