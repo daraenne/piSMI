@@ -95,7 +95,7 @@ DMAMemHandle_t* dma_malloc(unsigned int size){
 	// }
     // Make `size` a multiple of PAGE_SIZE
     // size = ((size + PAGE_SIZE - 1) / PAGE_SIZE) * PAGE_SIZE;
-    DMAMemHandle_t* mem = (DMAMemHandle_t *) kmalloc(sizeof(mem), GFP_KERNEL);
+    DMAMemHandle_t* mem = (DMAMemHandle_t *) kmalloc(sizeof(*mem), GFP_KERNEL);
 	if(!mem){
 		printk(KERN_ERR "Erreur : impossible d'allouer la mémoire pour le DMAMemHandele\r\n");
 		return NULL;
@@ -116,8 +116,9 @@ DMAMemHandle_t* dma_malloc(unsigned int size){
 }
 
 void dma_free(volatile DMAMemHandle_t* mem){
-	dmam_free_coherent(chan->device->dev, mem->size, mem->virtual_addr, mem->bus_addr);
-	kfree(mem);
+	if(!mem) return;
+	dma_free_coherent(chan->device->dev, mem->size, (void *) mem->virtual_addr, mem->bus_addr);
+	kfree((const void *) mem);
     // iounmap(mem->virtual_addr);
     // mem_unlock(mailbox_file, mem->mb_handle);
     // mem_free(mailbox_file, mem->mb_handle);
