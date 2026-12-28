@@ -24,12 +24,29 @@ static ssize_t Dread(struct file *f, char __user *user_buffer, size_t count, lof
 	return simple_read_from_buffer(user_buffer, count, offs, msg, sizeof(msg) - 1);
 }
 
-static ssize_t Dwrite(struct file *f, const char *user_buffer, size_t count, loff_t *offs){
-	uint16_t *tab = kmalloc(count * sizeof(*tab), GFP_KERNEL);
-	for(uint32_t i=0; i<((count >= 1024)? 1023 : count); i++) tab[i] = user_buffer[i];
-	smi_dma_write(0,((count >= 1024)? 1023 : count) * sizeof(*tab), tab, 2, 0, 20);
+static ssize_t Dwrite(struct file *f, const char __user *user_buffer, size_t count, loff_t *offs){
+	size_t nb = min_t(size_t, count, WRITE_MAX);	// ecriture partielle au dela, comme le permet write()
+	uint8_t *octets;
+	uint16_t *tab;
+	ssize_t ret = nb;
+
+	if(!nb) return 0;
+	octets = kmalloc(nb, GFP_KERNEL);
+	tab = kmalloc(nb * sizeof(*tab), GFP_KERNEL);
+	if(!octets || !tab){
+		ret = -ENOMEM;
+		goto fin;
+	}
+	if(copy_from_user(octets, user_buffer, nb)){
+		ret = -EFAULT;
+		goto fin;
+	}
+	for(size_t i=0; i<nb; i++) tab[i] = octets[i];		// un octet utilisateur = un mot de 16 bits
+	if(!smi_dma_write(0, nb * sizeof(*tab), tab, 2, 0, 20)) ret = -EIO;
+fin:
 	kfree(tab);
-	return (count >= 1024)? 1023 : count;
+	kfree(octets);
+	return ret;
 }
 
 static int Dopen(struct inode *df, struct file *inst){
