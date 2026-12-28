@@ -219,7 +219,7 @@ uint8_t smi_dma_write(uint8_t timing, uint32_t bytes, uint16_t *data, uint8_t ad
 	smi_cs->clear = 1;
 	smi_cs->enable = 1;
 	smi_cs->write = 1;
-	smi_l->len = bytes;
+	smi_l->len = bytes / sizeof(*data);		// SMI_L compte les transferts sur le bus (16 bits)
 	smi_a->dev = timing & 0b11;
 	smi_a->addr = address;
 	smi_dc->dmaen = 1;
