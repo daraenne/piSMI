@@ -18,12 +18,10 @@ static struct cdev devFile;
 static struct task_struct *task = NULL;
 
 
-static ssize_t Dread(struct file *f, char *user_buffer, size_t count, loff_t *offs){
-	uint32_t delta = 0;
-	uint8_t tab[15] = "test de copie\n";
-	delta = count - copy_to_user(user_buffer, tab, 15);
-	
-	return delta;
+static ssize_t Dread(struct file *f, char __user *user_buffer, size_t count, loff_t *offs){
+	static const char msg[] = "test de copie\n";
+
+	return simple_read_from_buffer(user_buffer, count, offs, msg, sizeof(msg) - 1);
 }
 
 static ssize_t Dwrite(struct file *f, const char *user_buffer, size_t count, loff_t *offs){

@@ -9,6 +9,7 @@
 #include <linux/sched/signal.h>
 #include <linux/ioctl.h>
 #include <linux/gpio.h>
+#include <linux/uaccess.h>
 
 #include "../inc/gpio.h"
 #include "../inc/smi.h"
@@ -26,7 +27,7 @@ MODULE_DESCRIPTION("developement d'un driver pour l'utilisation du SMI");
 #define GPIO_NUMBER(a) (GPIO_DYNAMIC_BASE+a)
 #define GPIO_IRQ GPIO_NUMBER(26)
 
-static ssize_t Dread(struct file *f, char *user_buffer, size_t count, loff_t *offs);
+static ssize_t Dread(struct file *f, char __user *user_buffer, size_t count, loff_t *offs);
 static ssize_t Dwrite(struct file *f, const char *user_buffer, size_t count, loff_t *offs);
 static int Dopen(struct inode *df, struct file *inst);
 static int Dclose(struct inode *df, struct file *inst);
