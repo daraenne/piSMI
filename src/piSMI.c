@@ -67,28 +67,38 @@ static irqreturn_t __maybe_unused gpio_irq_handler(int irq, void *dev_id){
 }
 
 static int __init Dinit(void) {
+	struct device *dev;
+	int ret;
+
 	printk(KERN_NOTICE "Init du module pour le fonctionnement du SMI\r\n");
 	
 	printk(KERN_NOTICE "Creation du dev file\r\n");
-	if(alloc_chrdev_region(&devNr, 0, 1, DRIVER_NAME) < 0){
+	ret = alloc_chrdev_region(&devNr, 0, 1, DRIVER_NAME);
+	if(ret < 0){
 		printk(KERN_ERR "Erreur : impossible d'allouer le Dev Nr\r\n");
 		goto devNrError;
 	}
 	printk(KERN_INFO "read_write dev_nr : %d.%d\r\n", devNr >> 20, devNr & 0xfffff);
-	if((devClass = class_create(DRIVER_CLASS)) == NULL){
+	devClass = class_create(DRIVER_CLASS);
+	if(IS_ERR(devClass)){
+		ret = PTR_ERR(devClass);
 		printk(KERN_ERR "Erreur : impossible de créer la classe\r\n");
 		goto classError;
 	}
-	if(device_create(devClass, NULL, devNr, NULL, DRIVER_NAME) == NULL){
+	dev = device_create(devClass, NULL, devNr, NULL, DRIVER_NAME);
+	if(IS_ERR(dev)){
+		ret = PTR_ERR(dev);
 		printk(KERN_ERR "Erreur : impossible de créer le fichier dans /dev/\r\n");
 		goto fileError;
 	}
 	cdev_init(&devFile, &fops);
-	if(cdev_add(&devFile, devNr, 1) == 1){
+	ret = cdev_add(&devFile, devNr, 1);
+	if(ret < 0){
 		printk(KERN_ERR "Erreur : impossible d'enregistrer le module au kernel\r\n");
 		goto addError;
 	}
 	printk(KERN_NOTICE "module enregistrer et lancer correctement, lancement des initialisations périphériques\r\n");
+	ret = -ENOMEM;
 	if(!gpio_init()){
 		printk(KERN_ERR "Erreur : impossible de récupérer les registres GPIO\r\n");
 		goto gpioIniterror;
@@ -135,9 +145,9 @@ addError:
 fileError:
 	class_destroy(devClass);
 classError:
-	unregister_chrdev(devNr, DRIVER_NAME);
+	unregister_chrdev_region(devNr, 1);
 devNrError:
-	return -1;
+	return ret;
 }
 
 static void __exit Dexit(void){
@@ -147,6 +157,6 @@ static void __exit Dexit(void){
 	cdev_del(&devFile);
 	device_destroy(devClass, devNr);
 	class_destroy(devClass);
-	unregister_chrdev(devNr, DRIVER_NAME);
+	unregister_chrdev_region(devNr, 1);
 	printk(KERN_NOTICE "goodbye, kernel!\r\n");
 }
