@@ -16,3 +16,10 @@ rm :
 
 clean :
 	make -C $(KERNEL_DIR) M=$(PWD) clean
+
+
+# banc de simulation sur PC (ne charge aucun module)
+simtest :
+	$(MAKE) -C outils/simu test
+
+.PHONY : all ins rm clean simtest
