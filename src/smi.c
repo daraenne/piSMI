@@ -128,17 +128,17 @@ uint8_t smi_direct_write(uint8_t timing, uint32_t data, uint32_t address, uint32
 	// Start write transfer 
 	smi_da->dev = timing& 0b11;
 	smi_da->addr = address;
-	smi_d->data = data;
+	smi_dd->data = data;
 	smi_dcs->write = 1;
 	smi_dcs->enable = 1;
 	smi_dcs->start = 1;
 
 	// busy wait till done
-	while(--time_out && !(smi_cs->done));
+	while(--time_out && !(smi_dcs->done));
 	if (time_out==0) return 0;
 
 	// clear done bit 
-	smi_cs->done = 1;
+	smi_dcs->done = 1;
 
 	return 1;
 }
@@ -155,14 +155,14 @@ uint8_t smi_direct_read(uint8_t timing, uint32_t* data, uint32_t address, uint32
 	smi_dcs->start = 1;
 	
 	// busy wait till done
-	while(--time_out && !(smi_cs->done));
+	while(--time_out && !(smi_dcs->done));
 	if (time_out==0) return 0;    
 	
 	// get the data 
 	*data = smi_dd->data;
 
 	// clear done bit  
-	smi_cs->done = 1;
+	smi_dcs->done = 1;
 	
 	// report success
 	return 1;
