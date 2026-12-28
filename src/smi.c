@@ -116,6 +116,30 @@ uint8_t smi_set_timing(uint8_t channel, uint8_t read, uint8_t setup, uint8_t str
 	return 1;
 }
 
+// SMI_L, SMI_A, SMI_DSW, WRITE et DMAP ne doivent pas changer quand le SMI est valide (doc 4.2) :
+// on le desactive, on regle, et l'appelant le valide ensuite avec smi_enable()
+static uint8_t smi_prepare(uint8_t timing, uint8_t address, uint32_t words, uint8_t write){
+	uint32_t retry = 1000;
+
+	smi_dcs->enable = 0;
+	smi_cs->enable = 0;
+	while(smi_cs->enable || smi_cs->active){
+		if(!retry--) return 0;
+		udelay(1);
+	}
+	smi_cs->write = write;
+	smi_l->len = words;			// nombre de transferts de 16 bits sur le bus
+	smi_a->dev = timing & 0b11;
+	smi_a->addr = address;
+	return 1;
+}
+
+static void smi_enable(void){
+	smi_cs->enable = 1;
+	smi_cs->clear = 1;
+	smi_cs->done = 1;
+}
+
 uint8_t smi_direct_write(uint8_t timing, uint32_t data, uint32_t address, uint32_t time_out){
 	// clear done bit if set
 	if(smi_dcs->done) smi_dcs->done = 1;
@@ -164,18 +188,9 @@ uint8_t smi_direct_read(uint8_t timing, uint32_t* data, uint32_t address, uint32
 }
 
 uint8_t smi_block_write(uint8_t timing, uint32_t words, uint16_t *data, uint8_t address, uint32_t time_out){
-	// debug: clear FIFO 
-	smi_cs->clear = 1;
-	
-	// clear done bit, enable for writes 
-	smi_cs->write = 1;
-	smi_cs->done = 1;
-	smi_cs->enable = 1;
-	// Set address & length 
-	smi_a->dev = timing & 0b11;
-	smi_a->addr = address;
-	smi_l->len = words;
-	
+	if(!smi_prepare(timing, address, words, 1)) return 0;
+	smi_enable();
+
 	// pre-pump data into FIFO 
 	// until full or run our of data 
 	while(words && smi_cs->txd){ 
@@ -184,8 +199,6 @@ uint8_t smi_block_write(uint8_t timing, uint32_t words, uint16_t *data, uint8_t 
 	}
 	
 	// Start transfer
-	smi_cs->enable = 1;
-	smi_cs->write = 1;
 	smi_cs->start = 1;
 	
 	// busy wait, pumping data into FIFO
@@ -231,17 +244,12 @@ uint8_t smi_dma_write(uint8_t timing, uint32_t bytes, uint16_t *data, uint8_t ad
 	// le DMA lit encore writeBuff et le SMI vide sa FIFO : ne rien toucher avant la fin
 	if(!smi_wait()) return 0;
 
-	smi_cs->clear = 1;
-	smi_cs->enable = 1;
-	smi_cs->write = 1;
-	smi_l->len = bytes / sizeof(*data);		// SMI_L compte les transferts sur le bus (16 bits)
-	smi_a->dev = timing & 0b11;
-	smi_a->addr = address;
+	if(!smi_prepare(timing, address, bytes / sizeof(*data), 1)) return 0;
 	smi_dc->dmaen = 1;
 	smi_dc->dmap = 1;
 	smi_dc->reqw = treshold;
-	smi_dsw[timing]->wdreq = 0;
-	
+	smi_dsw[timing & 0b11]->wdreq = 0;
+	smi_enable();
 
 	// for(uint32_t i=0; i<bytes/2; i++) ((uint16_t*)writeBuff->virtual_addr)[i] = data[i];
 	memcpy((void *) writeBuff->virtual_addr, data, bytes);
@@ -256,19 +264,10 @@ uint8_t smi_dma_write(uint8_t timing, uint32_t bytes, uint16_t *data, uint8_t ad
 }
 
 uint8_t smi_block_read(uint8_t timing, uint32_t words, uint16_t *data, uint8_t address, uint32_t time_out){
-	// clear done bit, enable for reads 
-	smi_cs->write = 0;
-	smi_cs->done = 1;
-	smi_cs->enable = 1;
-	smi_cs->clear = 1;
-	
-	// Set address & length
-	smi_a->dev = timing & 0b11;
-	smi_a->addr = address;
-	smi_l->len = words;
-		
+	if(!smi_prepare(timing, address, words, 0)) return 0;
+	smi_enable();
+
 	// Start transfer
-	smi_cs->enable = 1;
 	smi_cs->start = 1;
 	
 	uint32_t tmpBuff = time_out;
