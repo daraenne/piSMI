@@ -47,7 +47,7 @@ uint8_t smi_init(void){
 	smi_da = (SMI_DA_REG_T*) &virt_smi_regs[14];
 	smi_dd = (SMI_DD_REG_T*) &virt_smi_regs[15];
 
-	virt_clk_regs = (uint32_t*) ioremap(PERIPH_BASE + CLK_BASE, SMICLK_REGS_BASE);
+	virt_clk_regs = (uint32_t*) ioremap(PERIPH_BASE + CLK_BASE, SMICLK_REGS_SIZE);
 	if(!virt_clk_regs){
 		printk(KERN_ERR "erreur lors de ioremap pour la CLK du smi\r\n");
 		return 0;

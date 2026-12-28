@@ -11,7 +11,7 @@
 #define SMI_DATA_REG		0x0C
 #define CLK_BASE        	0x101000
 #define SMI_REGS_SIZE		0x40
-#define SMICLK_REGS_BASE	0x08
+#define SMICLK_REGS_SIZE	0xB8		// jusqu'a CM_SMIDIV (0xB4) inclus
 
 #define FIFO_SIZE			1024
 #define READ_BUFFSIZE		FIFO_SIZE
