@@ -187,16 +187,34 @@ uint8_t smi_direct_read(uint8_t timing, uint32_t* data, uint32_t address, uint32
 	return 1;
 }
 
+// PXLDAT et bus 16 bits : un mot de FIFO contient deux valeurs, la premiere en poids faible (doc 6)
+static void smi_push(uint16_t **data, uint32_t *words){
+	uint32_t word = *(*data)++;
+
+	if(--*words){
+		word |= (uint32_t) *(*data)++ << 16;
+		--*words;
+	}
+	smi_d->data = word;
+}
+
+static void smi_pop(uint16_t **data, uint32_t *words){
+	uint32_t word = smi_d->data;
+
+	*(*data)++ = (uint16_t) word;
+	if(--*words){
+		*(*data)++ = (uint16_t) (word >> 16);
+		--*words;
+	}
+}
+
 uint8_t smi_block_write(uint8_t timing, uint32_t words, uint16_t *data, uint8_t address, uint32_t time_out){
 	if(!smi_prepare(timing, address, words, 1)) return 0;
 	smi_enable();
 
 	// pre-pump data into FIFO 
 	// until full or run our of data 
-	while(words && smi_cs->txd){ 
-		smi_d->data = (int)*data++;
-		words--;
-	}
+	while(words && smi_cs->txd) smi_push(&data, &words);
 	
 	// Start transfer
 	smi_cs->start = 1;
@@ -204,10 +222,7 @@ uint8_t smi_block_write(uint8_t timing, uint32_t words, uint16_t *data, uint8_t 
 	// busy wait, pumping data into FIFO
 	uint32_t tmpBuff = time_out;
 	while (--time_out && words){
-		if(smi_cs->txd){
-			smi_d->data = (int)*data++;
-			words--;
-		}
+		if(smi_cs->txd) smi_push(&data, &words);
 	}
 	if (time_out==0) return 0;     
 	
@@ -272,10 +287,7 @@ uint8_t smi_block_read(uint8_t timing, uint32_t words, uint16_t *data, uint8_t a
 	
 	uint32_t tmpBuff = time_out;
 	while(--time_out && words){
-		if(smi_cs->rxd){
-			*data++ = (uint16_t) smi_d->data;
-			words--;
-		}
+		if(smi_cs->rxd) smi_pop(&data, &words);
 	}
 	if (time_out==0) return 0;
 

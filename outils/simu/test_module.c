@@ -136,12 +136,15 @@ static void t_direct_lect(void) {
 	uint32_t v = 0; init(); int r = smi_direct_read(0, &v, 0x2A, 1000);
 	sim_check(r == 1 && v == 0x1000, "retourne %d, valeur 0x%x au lieu de 0x1000", r, v);
 }
-static void t_bloc_ecr(void) {
-	uint16_t d[100]; for (int i = 0; i < 100; i++) d[i] = 0x100 + i;
-	init(); int r = smi_block_write(0, 100, d, 2, 5000); int bon = 0;
-	while (bon < 100 && bon < sim_nbus && sim_bus[bon].data == d[bon]) bon++;
-	sim_check(r == 1 && bon == 100 && sim_nbus == 100, "retourne %d, %d mots corrects sur 100, %d transferts", r, bon, sim_nbus);
+static void bloc_ecr(int n) {
+	uint16_t d[300]; for (int i = 0; i < n; i++) d[i] = 0x100 + i;
+	int r = smi_block_write(0, n, d, 2, 5000); int bon = 0;
+	while (bon < n && bon < sim_nbus && sim_bus[bon].data == d[bon]) bon++;
+	sim_check(r == 1 && bon == n && sim_nbus == n, "retourne %d, %d mots corrects sur %d, %d transferts", r, bon, n, sim_nbus);
+	SANS("smi-fifo");
 }
+static void t_bloc_ecr(void) { init(); bloc_ecr(300); }
+static void t_bloc_ecr_impair(void) { init(); bloc_ecr(7); }
 static void bloc_lect(int n) {
 	uint16_t d[100] = { 0 }; int r = smi_block_read(0, n, d, 2, 5000); int bon = 0;
 	while (bon < n && d[bon] == 0x1000 + bon) bon++;
@@ -180,7 +183,7 @@ int main(void) {
 		{ "Dread : tampon court", t_lecture_courte }, { "Dread : longueur et fin de fichier", t_lecture_longue },
 		{ "DMA : aucun canal programmé à la main", t_dma_canal },
 		{ "DMA : SMI bloqué puis reprise", t_dma_delai }, { "DMA : échec de préparation", t_dma_prep },
-		{ "smi_direct_write", t_direct_ecr }, { "smi_direct_read", t_direct_lect }, { "smi_block_write", t_bloc_ecr },
+		{ "smi_direct_write", t_direct_ecr }, { "smi_direct_read", t_direct_lect }, { "smi_block_write", t_bloc_ecr }, { "smi_block_write : longueur impaire", t_bloc_ecr_impair },
 		{ "smi_block_read", t_bloc_lect }, { "smi_block_read : longueur impaire", t_bloc_lect_impair },
 		{ "smi_block_read : après une écriture", t_bloc_lect_apres_ecr },
 		{ "smi_block_read : délai", t_bloc_lect_delai }, { "Dexit pendant un transfert", t_dexit_actif }, { "Cycle complet sans anomalie", t_cycle } };
