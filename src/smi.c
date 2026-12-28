@@ -229,11 +229,11 @@ uint8_t smi_dma_write(uint8_t timing, uint32_t bytes, uint16_t *data, uint8_t ad
 	
 
 	// for(uint32_t i=0; i<bytes/2; i++) ((uint16_t*)writeBuff->virtual_addr)[i] = data[i];
-	memcpy(writeBuff->virtual_addr, data, bytes);
+	memcpy((void *) writeBuff->virtual_addr, data, bytes);
 	dma_cb_config.tx_info.dest_inc = 0;
 	dma_cb_config.tx_info.src_inc = 1;
 	dma_cb_config.src_addr = writeBuff->bus_addr;
-	dma_cb_config.dst_addr = (uint32_t *) (BUS_BASE + SMI_BASE + SMI_DATA_REG);
+	dma_cb_config.dst_addr = BUS_BASE + SMI_BASE + SMI_DATA_REG;
 	dma_cb_config.tx_len = bytes;
 	dma_cb_config.next_cb = 0;
 	dma_setup_CB(1, dma_cb_config);

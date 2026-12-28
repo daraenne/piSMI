@@ -52,7 +52,7 @@ static long int Dioctl(struct file *file, unsigned cmd, unsigned long arg) {
 	return 0;
 }
 
-static irq_handler_t gpio_irq_handler(unsigned int irq, void *dev_id){
+static irqreturn_t __maybe_unused gpio_irq_handler(int irq, void *dev_id){
 	struct siginfo info;
 	printk("gpio_irq_signal: Interrupt was triggered and ISR was called!\n");
 
