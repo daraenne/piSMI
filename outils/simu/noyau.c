@@ -163,6 +163,7 @@ void dma_async_issue_pending(struct dma_chan *c) {
 	(void)c; if (desc.etat != 2) { sim_err("dma-ordre", "issue_pending sans descripteur soumis"); return; }
 	/* le pilote DMA du noyau Raspberry Pi convertit l'adresse physique en adresse bus */
 	if (cfg.dst_addr != 0xFE60000Cu) sim_err("dma-dst", "dst_addr=0x%llx n'est pas l'adresse physique de SMI_D", (unsigned long long)cfg.dst_addr);
+	if (desc.n & 3) sim_err("dma-longueur", "%u octets : pas un multiple de 4", desc.n);
 	desc.etat = 3; sim_dma_lancer(CANAL, desc.src, cfg.dst_addr - 0x80000000u, desc.n, dma_termine);
 }
 int dmaengine_terminate_sync(struct dma_chan *c) { (void)c; sim_dma_arreter(CANAL); desc.etat = 0; return 0; }

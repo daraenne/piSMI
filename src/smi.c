@@ -268,7 +268,9 @@ uint8_t smi_dma_write(uint8_t timing, uint32_t bytes, uint16_t *data, uint8_t ad
 
 	// for(uint32_t i=0; i<bytes/2; i++) ((uint16_t*)writeBuff->virtual_addr)[i] = data[i];
 	memcpy((void *) writeBuff->virtual_addr, data, bytes);
-	if(!dma_start(writeBuff->bus_addr, bytes)) return 0;
+	// DMA par mots de 32 bits : longueur arrondie a 4 octets, SMI_L arrete l'envoi au bon nombre de mots
+	if(bytes & 3) memset((uint8_t *) writeBuff->virtual_addr + bytes, 0, 4 - (bytes & 3));
+	if(!dma_start(writeBuff->bus_addr, ALIGN(bytes, 4))) return 0;
 
 	smi_cs->start = 1;
 	#if __DEBUG >= 1

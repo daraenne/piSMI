@@ -34,4 +34,4 @@ kill $vm 2>/dev/null || true; wait $vm 2>/dev/null || true
 cat "$t/sortie"
 echo "Accès aux registres SMI, non émulés par QEMU : $(grep -c -i smi "$t/unimp" || true)"
 grep -q 'FIN DES TESTS' "$t/sortie" || { echo "ECHEC : la VM n'est pas allée au bout"; exit 1; }
-! grep -qE 'TEST ECHEC|BUG:|WARNING:|Oops' "$t/sortie"
+! grep -qE 'TEST ECHEC|ne se termine pas|BUG:|WARNING:|Oops' "$t/sortie"

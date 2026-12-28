@@ -78,6 +78,7 @@ static void t_ecriture_impaire(void) {
 	uint8_t d[5] = { 9, 8, 7, 6, 5 };
 	init(); ssize_t r = ecrire(d, 5, 5); finir(); sim_check(r == 5, "retourne %zd", r); bus_attendu(0, d, 5, "données");
 	sim_check(sim_nbus == 5 && !sim_smi_actif(), "%d transferts, SMI %s", sim_nbus, sim_smi_actif() ? "bloqué" : "au repos");
+	SANS("dma-longueur"); r = ecrire(d, 4, 4); finir(); bus_attendu(5, d, 4, "écriture suivante");
 }
 static void t_ecriture_double(void) {
 	uint8_t a[200], b[200];
