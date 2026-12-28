@@ -51,11 +51,20 @@ void dma_setup_CB(uint8_t id_cb, DMA_CB_t config){
 	cb->next_cb = (!config.next_cb)? 0 : dma_cb_bus(config.next_cb);
 }
 
-void dma_start(uint8_t id_cb){
-	if(virt_DMA_regs->cs.active){ 					// si le dma est deja actif on attend
-		printk(KERN_DEBUG "virt_DMA_regs->cs.active = 1\r\n");
-		disp_dma();
-		while(!virt_DMA_regs->cs.active);	
+// attend la fin du transfert en cours, retourne 0 si le delai est depasse
+uint8_t dma_wait(uint32_t time_out_us){
+	while(virt_DMA_regs->cs.active){
+		if(time_out_us < 10) return 0;
+		usleep_range(10, 20);
+		time_out_us -= 10;
+	}
+	return 1;
+}
+
+uint8_t dma_start(uint8_t id_cb){
+	if(!dma_wait(DMA_TIMEOUT_US)){
+		printk(KERN_ERR "Erreur : le transfert DMA precedent ne se termine pas\r\n");
+		return 0;
 	}
 	virt_DMAEN_reg->EN5 = 1;
 	virt_DMA_regs->cs.reset = 1;
@@ -88,6 +97,7 @@ void dma_start(uint8_t id_cb){
 		for(int8_t i=28; i>=0; i--) printk(KERN_DEBUG "%d", (virt_DMA_regs->debug>>i)&1);
 		printk(KERN_DEBUG "\r\n");
 	#endif
+	return 1;
 }
 
 DMAMemHandle_t* dma_malloc(unsigned int size){

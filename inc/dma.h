@@ -2,6 +2,8 @@
 #define DMA_H
 
 #include <linux/io.h>
+#include <linux/delay.h>
+#include <linux/slab.h>
 #include <linux/dma-mapping.h>
 #include <linux/dmaengine.h>
 
@@ -16,6 +18,7 @@
 
 #define DMA_CHAN		5
 #define CB_CNT			2
+#define DMA_TIMEOUT_US	100000		// attente max de la fin du transfert precedent
 #define BUS_TO_PHYS(x) 	((x) & ~0xC0000000)
 
 #define DMA_CS_FIELDS active:1, end:1, interrupt:1, dreq:1, paused:1, dreq_stop_dma:1, waiting_for_outstanding_writes:1, _x1:1,\
@@ -67,7 +70,8 @@ typedef struct{
 } DMAMemHandle_t;
 
 uint8_t dma_init(void);
-void dma_start(uint8_t write);
+uint8_t dma_wait(uint32_t time_out_us);
+uint8_t dma_start(uint8_t id_cb);
 void dma_setup_CB(uint8_t id_cb, DMA_CB_t config);
 DMAMemHandle_t* dma_malloc(unsigned int size);
 void dma_free(volatile DMAMemHandle_t* mem);

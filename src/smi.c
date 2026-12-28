@@ -216,6 +216,16 @@ uint8_t smi_block_write(uint8_t timing, uint32_t words, uint16_t *data, uint8_t 
 }
 
 uint8_t smi_dma_write(uint8_t timing, uint32_t bytes, uint16_t *data, uint8_t address, uint8_t loop, uint8_t treshold){
+	uint32_t attente = DMA_TIMEOUT_US;
+
+	// le DMA lit encore writeBuff et le SMI vide sa FIFO : ne rien toucher avant la fin
+	if(!dma_wait(DMA_TIMEOUT_US)) return 0;
+	while(smi_cs->active){
+		if(attente < 10) return 0;
+		usleep_range(10, 20);
+		attente -= 10;
+	}
+
 	smi_cs->clear = 1;
 	smi_cs->enable = 1;
 	smi_cs->write = 1;
@@ -237,7 +247,7 @@ uint8_t smi_dma_write(uint8_t timing, uint32_t bytes, uint16_t *data, uint8_t ad
 	dma_cb_config.tx_len = bytes;
 	dma_cb_config.next_cb = 0;
 	dma_setup_CB(1, dma_cb_config);
-	dma_start(1);
+	if(!dma_start(1)) return 0;
 
 	smi_cs->start = 1;
 	#if __DEBUG >= 1
