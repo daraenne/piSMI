@@ -13,7 +13,8 @@ uint8_t gpio_init(void){
 }
 
 void gpio_freeAll(void){
-	if(!virt_gpio_regs) iounmap(virt_gpio_regs);
+	if(virt_gpio_regs) iounmap(virt_gpio_regs);
+	virt_gpio_regs = NULL;
 }
 
 uint8_t gpio_config(uint8_t gpio, gpio_func_t func){

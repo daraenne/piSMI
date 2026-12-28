@@ -127,8 +127,11 @@ void dma_free(volatile DMAMemHandle_t* mem){
 
 uint8_t dma_freeAll(void){
 	dma_free(dma_cbs);
-	iounmap(virt_baseDMA_ptr);
-	dma_release_channel(chan);
+	dma_cbs = NULL;
+	if(virt_baseDMA_ptr) iounmap(virt_baseDMA_ptr);
+	virt_baseDMA_ptr = NULL;
+	if(chan) dma_release_channel(chan);
+	chan = NULL;
 	return 1;
 }
 

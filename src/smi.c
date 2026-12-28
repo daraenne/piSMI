@@ -283,8 +283,12 @@ uint8_t smi_block_read(uint8_t timing, uint32_t words, uint16_t *data, uint8_t a
 void smi_freeAll(void){
 	dma_free(readBuff);
 	dma_free(writeBuff);
-	if(!virt_clk_regs) iounmap(virt_clk_regs);
-	if(!virt_smi_regs) iounmap(virt_smi_regs);
+	readBuff = NULL;
+	writeBuff = NULL;
+	if(virt_clk_regs) iounmap(virt_clk_regs);
+	if(virt_smi_regs) iounmap(virt_smi_regs);
+	virt_clk_regs = NULL;
+	virt_smi_regs = NULL;
 }
 
 #define __print_smi(reg) do{if(reg) printk(KERN_DEBUG #reg " : %3d   ", reg);}while(0)
