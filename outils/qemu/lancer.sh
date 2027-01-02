@@ -1,10 +1,16 @@
 #!/bin/bash
 # Compile le module pour arm64 et l'essaie dans une VM QEMU raspi4b (jamais sur l'hôte).
-# Usage : KBUILD=<noyau arm64 déjà compilé, dossier O=> outils/qemu/lancer.sh
+# Usage : outils/qemu/lancer.sh   (compile d'abord le noyau de la VM s'il manque, voir noyau.sh)
+#         KBUILD=<dossier> pour utiliser un autre noyau arm64 déjà compilé
 # Le SMI n'est pas émulé par QEMU : seule l'interface avec le noyau est testée.
 set -euo pipefail
-: "${KBUILD:?indiquer KBUILD=<dossier de compilation du noyau arm64>}"
 ici=$(cd "$(dirname "$0")" && pwd); racine=$(cd "$ici/../.." && pwd)
+if [ -z "${KBUILD:-}" ]; then
+	KBUILD="$ici/noyau/build"
+	# « make clean » à la racine du projet efface aussi des fichiers de ce dossier : on complète si besoin
+	[ -f "$KBUILD/arch/arm64/boot/Image" ] && [ -f "$KBUILD/arch/arm64/boot/dts/broadcom/bcm2711-rpi-4-b.dtb" ] \
+		&& [ -f "$KBUILD/scripts/module.lds" ] || "$ici/noyau.sh"
+fi
 t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
 mkdir -p "$t/mod/bin" "$t/racine"
 cp -r "$racine/src" "$racine/inc" "$racine/Makefile" "$t/mod/"
